@@ -1,6 +1,9 @@
 {
     "ninja_book": {
         "pre_delay": 0,
+        "anchor": {
+            "vivo_share_return": "ninja_book_share_after_vivo"
+        },
         "post_delay": 0,
         "next": [
             "ninja_book_entry"
@@ -133,6 +136,7 @@
         }
     },
     "ninja_book_share_to_qq": {
+        "max_hit": 1,
         "recognition": "TemplateMatch",
         "roi": [
             1043,
@@ -144,12 +148,10 @@
         "threshold": 0.8,
         "pre_delay": 220,
         "action": "Click",
-        "repeat": 2,
-        "repeat_delay": 100,
+        "repeat": 1,
         "post_delay": 2000,
         "next": [
             "vivo_dual_app_chooser",
-            "ninja_book_share_to_qq",
             "ninja_book_share_back_to_natuto",
             "close_ninja_book_qq_share"
         ],
@@ -163,6 +165,7 @@
         "package": "com.tencent.mobileqq",
         "post_delay": 1000,
         "next": [
+            "vivo_dual_app_chooser",
             "ninja_book_quit_x",
             "ninja_book_close_share_top_bar"
         ],
@@ -292,12 +295,31 @@
         "action": "StartApp",
         "package": "com.tencent.KiHan",
         "next": [
+            "vivo_dual_app_chooser",
             "close_ninja_book_leaderboard",
             "[JumpBack]ninja_book_mission_undone",
             "[JumpBack]ninja_book_mission_done",
             "ninja_book_close_share",
             "[JumpBack]ninja_book_close_share_top_bar",
             "ninja_book_share_without_x"
+        ]
+    },
+    "ninja_book_share_after_vivo": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "vivo_dual_app_chooser_still_open",
+            "close_ninja_book_leaderboard",
+            "ninja_book_mission_undone",
+            "ninja_book_mission_done",
+            "ninja_book_close_share",
+            "ninja_book_close_share_top_bar",
+            "ninja_book_share_without_x",
+            "check_main_screen_and_stop"
+        ],
+        "on_error": [
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
         ]
     },
     "ninja_book_cancel_quit": {

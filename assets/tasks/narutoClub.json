@@ -4,12 +4,13 @@
             "name": "火影情报社(beta)",
             "entry": "naruto_club",
             "default_check": true,
-            "description": "该任务并不稳定,如遇卡顿可能需要人工接管;确认MFA不会在喂豚豚和金币助手闪退后开启再对应选项,闪退bug成因还在寻找",
+            "description": "该任务并不稳定,如遇卡顿可能需要人工接管;确认MFA不会在金币助手,喂豚豚闪退或截图失败卡死才开对应选项",
             "group": [
                 "daily"
             ],
             "option": [
                 "情报社点赞",
+                "点赞翻页上限",
                 "喂豚豚",
                 "金币助手",
                 "情报社卡顿模式",
@@ -30,7 +31,8 @@
                                 "close_surf_post",
                                 "scroll",
                                 "club_like_mission"
-                            ]
+                            ],
+                            "action": "DoNothing"
                         }
                     }
                 },
@@ -40,9 +42,30 @@
             ],
             "default_case": "Yes"
         },
+        "点赞翻页上限": {
+            "type": "input",
+            "description": "每个帖子最多翻多少次评论，达到上限后换帖继续。找到4个可点赞评论后提前结束，默认6次。",
+            "inputs": [
+                {
+                    "name": "翻页次数",
+                    "label": "每帖最多翻页次数",
+                    "description": "填写1到30，只有开启情报社点赞时生效",
+                    "default": "6",
+                    "pipeline_type": "int",
+                    "verify": "^(?:[1-9]|[12][0-9]|30)$"
+                }
+            ],
+            "pipeline_override": {
+                "club_like_mission": {
+                    "custom_action_param": {
+                        "max_page_swipes": "{翻页次数}"
+                    }
+                }
+            }
+        },
         "喂豚豚": {
             "type": "switch",
-            "description": "确认MFA不会在喂豚豚闪退后开启,闪退bug成因还在寻找",
+            "description": "确认MFA不会在喂豚豚闪退或截图失败卡死后开启",
             "cases": [
                 {
                     "name": "No",
@@ -63,7 +86,7 @@
         },
         "金币助手": {
             "type": "switch",
-            "description": "确认MFA不会在金币助手闪退后开启,闪退bug成因还在寻找",
+            "description": "确认MFA不会在金币助手或截图失败卡死后开启",
             "cases": [
                 {
                     "name": "No",
@@ -85,7 +108,7 @@
         },
         "情报社卡顿模式": {
             "type": "switch",
-            "description": "如果情报社非常容易卡,那么请开启这个选项",
+            "description": "如果情报社非常容易卡,那么请开启这个选项;处理能力有限,如果特别卡可能还是会出问题",
             "cases": [
                 {
                     "name": "No"

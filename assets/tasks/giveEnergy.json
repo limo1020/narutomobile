@@ -35,6 +35,7 @@
                     "pipeline_override": {
                         "get_energy": {
                             "next": [
+                                "[JumpBack]return_home_claim_reward",
                                 "give_energy_account_friend",
                                 "back_main_screen_and_stop"
                             ]

@@ -44,15 +44,16 @@
         "template": "Leaderboard/leaderboard_the_first.png",
         "pre_delay": 0,
         "post_wait_freezes": 300,
-        "post_delay": 0,
+        "post_delay": 700,
         "next": [
             "click_thumb_done",
-            "[JumpBack]click_thumb",
-            "retry_failed"
+            "[JumpBack]click_thumb"
         ],
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">在排行榜中</font>"
-        }
+        },
+        "timeout": 8000,
+        "on_error": "leaderboard_like_failed"
     },
     "click_thumb": {
         "max_hit": 5,
@@ -65,37 +66,79 @@
         ],
         "template": "Leaderboard/thumb.png",
         "pre_delay": 0,
-        "action": "Click",
-        "post_delay": 0
+        "action": "Custom",
+        "post_delay": 500,
+        "custom_action": "ClickRecognitionCenter",
+        "threshold": 0.8,
+        "next": [
+            "leaderboard_like_increment"
+        ],
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点击排行榜点赞，等待状态变化</font>"
+        }
     },
     "click_thumb_done": {
-        "recognition": "ColorMatch",
+        "recognition": "Custom",
+        "custom_recognition": "VerifyLeaderboardLikes",
+        "pre_delay": 0,
+        "post_delay": 400,
+        "next": [
+            "back_main_screen_and_stop"
+        ],
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">排行榜已点赞，状态已核实</font>"
+        }
+    },
+    "leaderboard_like_increment": {
+        "action": "Custom",
+        "custom_action": "CounterIncrement",
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "leaderboard_like_failed": {
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FailCurrentTask",
+        "post_delay": 0,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"tomato\">没有确认排行榜点赞完成，结束当前任务</font>"
+        }
+    },
+    "leaderboard_like_available": {
+        "recognition": "TemplateMatch",
         "roi": [
             1027,
             79,
             252,
             493
         ],
-        "method": 4,
-        "lower": [
-            72,
-            115,
-            164
+        "template": "Leaderboard/thumb.png",
+        "threshold": 0.8
+    },
+    "leaderboard_liked_marker": {
+        "recognition": "OCR",
+        "roi": [
+            1027,
+            79,
+            252,
+            550
         ],
-        "upper": [
-            77,
-            122,
-            175
+        "expected": [
+            "^已赞$",
+            "^已点赞$",
+            "今日.*点赞.*完成"
+        ]
+    },
+    "leaderboard_liked_stamp": {
+        "recognition": "TemplateMatch",
+        "roi": [
+            1027,
+            79,
+            252,
+            550
         ],
-        "count": 120,
-        "inverse": true,
-        "pre_delay": 0,
-        "post_delay": 0,
-        "next": [
-            "back_main_screen_and_stop"
-        ],
-        "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点赞完成</font>"
-        }
+        "template": "Leaderboard/liked_stamp.png",
+        "green_mask": true,
+        "threshold": 0.8
     }
 }

@@ -1,4 +1,6 @@
 import json
+import re
+from decimal import Decimal
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
@@ -25,7 +27,9 @@ class FindToChallenge(CustomRecognition):
         context: Context,
         argv: CustomRecognition.AnalyzeArg,
     ) -> CustomRecognition.AnalyzeResult:
-        fource_battle = json.loads(argv.custom_recognition_param).get("fource_battle", False)
+        param = json.loads(argv.custom_recognition_param)
+        fource_battle = param.get("fource_battle", False)
+        skip_if_no_opponent = param.get("skip_if_no_opponent", False)
         if fource_battle:
             logger.info("当前配置:强制挑战")
         else:
@@ -38,10 +42,10 @@ class FindToChallenge(CustomRecognition):
 
         logger.info("尝试读取我方小队战力...")
         team_senryoku = self.get_senryoku(context, argv.image, [271, 337, 178, 29])
-        if team_senryoku is None:
+        if team_senryoku is None and not fource_battle:
             return CustomRecognition.AnalyzeResult(
                 box=None,
-                detail={},
+                detail={"reason": "team_power_unreadable"},
             )
 
         # 积分赛选择对手页面中一般上面两个是排名大于自己,下面两个是排名小于自己.排名高的在上面
@@ -54,27 +58,33 @@ class FindToChallenge(CustomRecognition):
 
         logger.info("尝试读取敌方小队战力...")
 
-        enemySenryoku_list = []
+        enemy_senryoku = []
 
         for roi in enemy_rois:
             senryoku = self.get_senryoku(
                 context,
                 argv.image,
                 roi,
-                default=1145141919810,  # 一个非常大的数，表示无法挑战
             )
-            if senryoku:
-                enemySenryoku_list.append(senryoku)
-            else:
+            if senryoku is None:
                 logger.warning(f"无法解析战力文本: {enemy_rois.index(roi) + 1}")
-                enemySenryoku_list.append(1145141919810)
+            enemy_senryoku.append(senryoku)
 
-        idx = self.pick_target(enemySenryoku_list, team_senryoku, fource_battle)
+        idx = self.pick_target(enemy_senryoku, team_senryoku or 0, fource_battle)
         if idx is None:
+            all_readable = all(value is not None for value in enemy_senryoku)
+            if skip_if_no_opponent and all_readable and not fource_battle:
+                return CustomRecognition.AnalyzeResult(
+                    box=[0, 0, 1, 1],
+                    detail={"reason": "no_suitable_opponent"},
+                )
             return CustomRecognition.AnalyzeResult(
                 box=None,
-                detail={},
+                detail={"reason": "no_suitable_opponent" if all_readable else "enemy_power_unreadable"},
             )
+
+        if skip_if_no_opponent:
+            return CustomRecognition.AnalyzeResult(box=None, detail={})
 
         logger.info(f"挑战敌队{idx + 1}!")
         targets = [
@@ -91,7 +101,7 @@ class FindToChallenge(CustomRecognition):
 
     def pick_target(
         self,
-        enemy_senryoku: list[int],
+        enemy_senryoku: list[int | None],
         team_senryoku: int,
         fource_battle: bool,
     ) -> int | None:
@@ -100,7 +110,7 @@ class FindToChallenge(CustomRecognition):
         """
         if self.select_highest:
             for idx, senryoku in enumerate(enemy_senryoku):
-                if senryoku < team_senryoku:
+                if senryoku is not None and senryoku < team_senryoku:
                     logger.info(f"敌队{idx + 1}排名最高且战力低于我方：{senryoku / 10000}万")
                     return idx
 
@@ -108,7 +118,12 @@ class FindToChallenge(CustomRecognition):
                 logger.info("没有战力低于我方的敌队，溜了溜了。")
                 return None
 
-        min_enemySenryoku = min(enemy_senryoku)
+        readable = [value for value in enemy_senryoku if value is not None]
+        if not readable:
+            logger.warning("敌方战力尚未识别完成，等待页面稳定后重试")
+            return None
+
+        min_enemySenryoku = min(readable)
         idx = enemy_senryoku.index(min_enemySenryoku)
         logger.info(f"敌队{idx + 1}战力最低：{min_enemySenryoku / 10000}万")
 
@@ -122,13 +137,22 @@ class FindToChallenge(CustomRecognition):
         """
         获取战力
         """
-        value, source_text = get_digit_count(context, image, roi, default=default)
-        if value is None or source_text is None:
+        _, source_text = get_digit_count(context, image, roi, default=default)
+        if source_text is None:
             logger.error(f"无法解析战力 ROI: {roi}")
             return None
 
-        if source_text.endswith("万"):
-            value *= 10000
+        text = re.sub(r"[\s,，]", "", source_text)
+        match = re.search(r"([0-9]+(?:\.[0-9]+)?)(万|亿)?", text)
+        if match is None:
+            logger.warning(f"无法解析战力文本: {source_text}")
+            return None
+
+        multiplier = {"万": 10000, "亿": 100000000}.get(match[2], 1)
+        value = int(Decimal(match[1]) * multiplier)
+        if value <= 0:
+            return None
+
         logger.info(f"读取到战力：{value}")
         return value
 

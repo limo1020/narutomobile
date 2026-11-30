@@ -1,6 +1,6 @@
 # Android 客户端
 
-外壳是 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) 子模块。
+Android 外壳基于 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp)。MAN 的外壳修改保存在本仓库的 `man/android` 分支，项目通过子模块固定对应提交。
 `interface.json` 在 `assets/`，agent 在仓库根，Gradle 只能从一个目录 include，所以先摊成 `Android/pi-root/`。
 
 ## 首次
@@ -55,10 +55,11 @@ Android Release 会把 APK 与 `mapping.txt` 分别上传为 Actions Artifact；
 
 仓库 Secrets（release）：`ANDROID_KEYSTORE_BASE64`（keystore 的 base64）、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
 
-`pi-root/` 和 `agent-dist/` 不进 git。升外壳：
+`pi-root/` 和 `agent-dist/` 不进 git。更新外壳时，在 `man/android` 的开发分支中合并上游改动。
 
 ```bash
-git -C Android/MaaFwApp fetch
-git -C Android/MaaFwApp checkout origin/main
-git add Android/MaaFwApp
+git -C Android/MaaFwApp fetch https://github.com/Aliothmoon/MaaFwApp.git main
+git -C Android/MaaFwApp merge FETCH_HEAD
 ```
+
+推送更新后的 `man/android` 后，再在 MAN 项目中提交更新后的子模块引用。

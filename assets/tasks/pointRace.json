@@ -36,6 +36,16 @@
                                     }
                                 }
                             }
+                        },
+                        "point_race_no_suitable_opponent": {
+                            "recognition": {
+                                "param": {
+                                    "custom_recognition_param": {
+                                        "fource_battle": false,
+                                        "skip_if_no_opponent": true
+                                    }
+                                }
+                            }
                         }
                     }
                 },
@@ -47,6 +57,16 @@
                                 "param": {
                                     "custom_recognition_param": {
                                         "fource_battle": true
+                                    }
+                                }
+                            }
+                        },
+                        "point_race_no_suitable_opponent": {
+                            "recognition": {
+                                "param": {
+                                    "custom_recognition_param": {
+                                        "fource_battle": true,
+                                        "skip_if_no_opponent": true
                                     }
                                 }
                             }
@@ -67,6 +87,13 @@
                     "name": "排名最高",
                     "pipeline_override": {
                         "point_race_challenge": {
+                            "recognition": {
+                                "param": {
+                                    "custom_recognition": "FindToChallengeHighest"
+                                }
+                            }
+                        },
+                        "point_race_no_suitable_opponent": {
                             "recognition": {
                                 "param": {
                                     "custom_recognition": "FindToChallengeHighest"

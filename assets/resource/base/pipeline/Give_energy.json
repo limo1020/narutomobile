@@ -145,7 +145,7 @@
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取好友送的体力</font>"
         },
-        "$doc": "一键领取体力后不需要点确定"
+        "$doc": "领取成功弹窗由通用返回主页流程确认。"
     },
     "give_energe_account_friend_sent_energy": {
         "recognition": "OCR",
@@ -187,7 +187,7 @@
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取好友送的体力</font>"
         },
-        "$doc": "一键领取体力后不需要点确定"
+        "$doc": "领取成功弹窗由通用返回主页流程确认。"
     },
     "give_energe_confirm_get_energy": {
         "recognition": "TemplateMatch",

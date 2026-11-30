@@ -1,6 +1,9 @@
 {
     "share": {
         "pre_delay": 0,
+        "anchor": {
+            "vivo_share_return": "daily_share_after_vivo"
+        },
         "post_delay": 0,
         "next": [
             "share_in_center_enter",
@@ -209,6 +212,7 @@
         }
     },
     "try_share_to_qq": {
+        "max_hit": 1,
         "recognition": "TemplateMatch",
         "roi": [
             1150,
@@ -221,45 +225,145 @@
         "order_by": "Score",
         "pre_delay": 0,
         "action": "Click",
-        "repeat": 2,
-        "repeat_delay": 100,
+        "repeat": 1,
         "post_delay": 700,
         "next": [
             "vivo_dual_app_chooser",
-            "try_share_to_qq",
             "share_back_to_natuto",
             "close_qq_app"
         ],
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">qq分享</font>"
-        }
+        },
+        "$doc": "一次任务只发起一次 QQ 分享，避免连续请求在关闭 vivo 选择器后再次弹出。"
     },
     "vivo_dual_app_chooser": {
-        "max_hit": 3,
-        "recognition": "OCR",
-        "roi": [
-            380,
-            340,
-            520,
-            200
+        "recognition": "Or",
+        "any_of": [
+            "vivo_dual_app_chooser_close",
+            "vivo_dual_app_chooser_back"
         ],
-        "expected": [
-            "选择要使用的应用"
-        ],
-        "pre_delay": 200,
-        "action": "ClickKey",
-        "key": 4,
-        "post_wait_freezes": 300,
-        "post_delay": 800,
+        "pre_delay": 0,
+        "post_delay": 4300,
+        "next": "vivo_dual_app_chooser_check_return",
+        "$doc": "加速模式点 QQ 后等 700 毫秒。vivo 选择器出现后补足等待，再用新一帧识别关闭按钮。"
+    },
+    "vivo_dual_app_chooser_check_return": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 4500,
         "next": [
-            "vivo_dual_app_chooser",
+            "vivo_dual_app_chooser_close",
+            "vivo_dual_app_chooser_back",
+            "vivo_dual_app_chooser_still_open",
             "vivo_dual_app_chooser_unblock"
         ],
+        "on_error": [
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
+        ]
+    },
+    "vivo_dual_app_chooser_close": {
+        "max_hit": 2,
+        "recognition": "TemplateMatch",
+        "roi": [
+            825,
+            345,
+            275,
+            185
+        ],
+        "template": "Share/vivo_chooser_close.png",
+        "threshold": 0.85,
+        "pre_delay": 0,
+        "action": "Click",
+        "target_offset": [
+            16,
+            15,
+            -32,
+            -30
+        ],
+        "post_delay": 850,
+        "next": "vivo_dual_app_chooser_check_return",
+        "on_error": [
+            "vivo_dual_app_chooser_back",
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
+        ],
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">返回并关闭 vivo 应用分身选择器</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点击右上角关闭 vivo 应用分身选择器</font>"
         }
     },
+    "vivo_dual_app_chooser_back": {
+        "max_hit": 2,
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    360,
+                    453,
+                    560,
+                    228
+                ],
+                "template": "Share/vivo_chooser_qq_pair.png",
+                "threshold": 0.88
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    380,
+                    340,
+                    520,
+                    200
+                ],
+                "expected": "选择要使用的应用"
+            }
+        ],
+        "pre_delay": 0,
+        "action": "ClickKey",
+        "key": 4,
+        "post_delay": 850,
+        "next": "vivo_dual_app_chooser_check_return",
+        "on_error": [
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
+        ],
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">尝试用返回键关闭 vivo 应用分身选择器</font>"
+        }
+    },
+    "vivo_dual_app_chooser_still_open": {
+        "recognition": "Or",
+        "any_of": [
+            "vivo_dual_app_chooser_close",
+            "vivo_dual_app_chooser_back"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "vivo_dual_app_chooser_close",
+            "vivo_dual_app_chooser_back",
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
+        ]
+    },
+    "vivo_share_game_visible": {
+        "recognition": "Or",
+        "any_of": [
+            "check_main_screen",
+            "share_without_x",
+            "close_ninja_book_leaderboard",
+            "ninja_book_mission_undone",
+            "ninja_book_mission_done"
+        ]
+    },
     "vivo_dual_app_chooser_unblock": {
+        "max_hit": 2,
+        "recognition": "Or",
+        "any_of": [
+            "vivo_share_game_visible"
+        ],
+        "pre_delay": 0,
         "action": "Click",
         "target": [
             640,
@@ -267,24 +371,103 @@
             1,
             1
         ],
-        "post_wait_freezes": 300,
-        "post_delay": 1000,
+        "post_delay": 750,
+        "next": "vivo_dual_app_chooser_wait_return",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">已识别到游戏界面，点击空白处恢复操作</font>"
+        }
+    },
+    "vivo_dual_app_chooser_wait_return": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 4500,
         "next": [
-            "share_quit_x",
-            "share_in_main_screen",
-            "close_share_top_bar",
-            "share_without_x",
-            "back_main_screen_and_stop"
+            "vivo_dual_app_chooser_close",
+            "vivo_dual_app_chooser_back",
+            "vivo_dual_app_chooser_still_open",
+            "vivo_dual_app_chooser_settle"
+        ],
+        "on_error": [
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
+        ]
+    },
+    "vivo_dual_app_chooser_settle": {
+        "recognition": "Or",
+        "any_of": [
+            "vivo_share_game_visible"
+        ],
+        "pre_delay": 0,
+        "post_delay": 3000,
+        "timeout": 4500,
+        "next": [
+            "vivo_dual_app_chooser_close",
+            "vivo_dual_app_chooser_back",
+            "vivo_dual_app_chooser_still_open",
+            "vivo_dual_app_chooser_confirm_return"
+        ],
+        "on_error": [
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
         ],
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点击游戏空白处解除分享卡住状态</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">等待分享返回稳定，检查分身弹窗是否再次出现</font>"
         }
+    },
+    "vivo_dual_app_chooser_confirm_return": {
+        "recognition": "Or",
+        "any_of": [
+            "vivo_share_game_visible"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": "[Anchor]vivo_share_return"
+    },
+    "vivo_dual_app_chooser_reopen_game": {
+        "max_hit": 1,
+        "pre_delay": 0,
+        "action": "StartApp",
+        "package": "com.tencent.KiHan",
+        "post_delay": 1500,
+        "timeout": 8000,
+        "next": [
+            "vivo_dual_app_chooser_still_open",
+            "vivo_dual_app_chooser_unblock"
+        ],
+        "on_error": "vivo_dual_app_chooser_failed",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkGoldenRod\">分享后未检测到可操作的游戏界面，尝试切回游戏</font>"
+        }
+    },
+    "vivo_dual_app_chooser_failed": {
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FailCurrentTask",
+        "post_delay": 0,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"tomato\">分享后无法恢复游戏界面，本次分享未完成</font>"
+        }
+    },
+    "daily_share_after_vivo": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5500,
+        "next": [
+            "vivo_dual_app_chooser_still_open",
+            "share_in_main_screen",
+            "[JumpBack]check_has_x"
+        ],
+        "on_error": [
+            "vivo_dual_app_chooser_reopen_game",
+            "vivo_dual_app_chooser_failed"
+        ]
     },
     "share_back_to_natuto": {
         "enabled": false,
         "action": "StartApp",
         "package": "com.tencent.KiHan",
         "next": [
+            "vivo_dual_app_chooser",
             "back_main_screen_and_stop"
         ]
     },
@@ -309,6 +492,7 @@
         "package": "com.tencent.mobileqq",
         "post_delay": 1000,
         "next": [
+            "vivo_dual_app_chooser",
             "share_quit_x",
             "share_in_main_screen",
             "close_share_top_bar",

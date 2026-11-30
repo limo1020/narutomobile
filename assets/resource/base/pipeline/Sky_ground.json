@@ -810,6 +810,7 @@
         }
     },
     "sky_ground_get_bead": {
+        "enabled": false,
         "recognition": "TemplateMatch",
         "template": "Sky_ground/bead.png",
         "threshold": [
@@ -850,12 +851,35 @@
             "[JumpBack]sky_ground_to_award_column",
             "sky_ground_to_column",
             "[JumpBack]sky_ground_to_fight_column",
-            "[JumpBack]sky_ground_get_bead",
             "sky_ground_in_fight",
             "right_swipe_for_empty_column",
             "left_swipe_for_empty_column",
-            "up_swipe_for_empty_column"
+            "up_swipe_for_empty_column",
+            "sky_ground_success",
+            "sky_ground_fail"
+        ],
+        "on_error": [
+            "sky_ground_in_main_quick_stop"
         ]
+    },
+    "sky_ground_in_main_quick_stop": {
+        "recognition": "TemplateMatch",
+        "roi": [
+            1014,
+            377,
+            265,
+            342
+        ],
+        "template": "Sky_ground/rule_book.png",
+        "pre_delay": 0,
+        "action": "DoNothing",
+        "post_delay": 0,
+        "next": [
+            "back_main_screen_and_stop"
+        ],
+        "focus": {
+            "Node.Action.Starting": "<font color=\"tomato\">天地提前结束：可能未找到空柱且未开启持续寻找；正在返回主页，随后继续后续任务</font>"
+        }
     },
     "sky_ground_in_fight": {
         "recognition": "TemplateMatch",
@@ -978,7 +1002,7 @@
             "[JumpBack]sky_ground_end_back_main_screen"
         ],
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">天地开始回主页面</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">天地开始回主界面</font>"
         }
     },
     "sky_ground_end_confirm_back_main_screen": {
@@ -999,7 +1023,7 @@
             "[JumpBack]sky_ground_end_confirm_back_main_screen"
         ],
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">天地确认回主页面</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">天地确认回主界面</font>"
         }
     },
     "sky_ground_end_not_in_main": {

@@ -76,12 +76,14 @@ class AspectRatioChecker(TaskerEventSink):
             logger.error("无法获取控制器")
             return
 
-        # 获取缓存的图像
+        # 启动首帧尚未到达时直接读缓存会触发底层 image is empty 错误。
+        # 先完成一次实际截图，再读取缓存；未准备好只跳过此次尺寸检查。
         try:
+            capture = controller.post_screencap().wait()
+            if not capture.succeeded:
+                logger.debug("首帧尚未就绪，等待任务正常截图后再检查")
+                return
             img = controller.cached_image
-            if img is None:
-                # 如果没有缓存图像，尝试截图
-                img = controller.post_screencap().wait().get()
         except Exception as e:
             logger.error(f"无法获取截图: {e}")
             return

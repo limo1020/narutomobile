@@ -247,7 +247,7 @@
         "inverse": true,
         "next": [
             "rich_room_peace",
-            "back_main_screen_and_stop"
+            "rich_room_return_home"
         ]
     },
     "challenge_rich_room": {
@@ -273,7 +273,6 @@
             "check_main_screen_and_stop"
         ]
     },
-
     "rich_room_finished": {
         "recognition": "OCR",
         "roi": [
@@ -286,10 +285,13 @@
             "点击"
         ],
         "pre_delay": 0,
-        "post_delay": 0,
-        "next": "back_main_screen_and_stop",
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "post_wait_freezes": 300,
+        "post_delay": 650,
+        "next": "rich_room_return_home",
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">丰饶之间完成</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">检测到丰饶结算，点击退出</font>"
         }
     },
     "rich_room_ninja_expire": {
@@ -551,10 +553,10 @@
         "threshold": 0.9,
         "post_delay": 300,
         "next": [
-            "back_main_screen_and_stop"
+            "rich_room_return_home"
         ],
         "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">检查是否和平</font>"
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">检查丰饶结算页面</font>"
         }
     },
     "rich_room_in_fight": {
@@ -672,5 +674,65 @@
             }
         ],
         "post_delay": 0
+    },
+    "rich_room_return_home": {
+        "max_hit": 12,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "[JumpBack]return_home_claim_reward",
+            "[JumpBack]rich_room_complete_challenge",
+            "[JumpBack]rich_room_dismiss_result",
+            "check_main_screen_and_stop",
+            "[JumpBack]back_main_screen"
+        ],
+        "on_error": "rich_room_return_home_verify",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">丰饶结算退出，返回游戏主页</font>"
+        }
+    },
+    "rich_room_complete_challenge": {
+        "max_hit": 3,
+        "recognition": "TemplateMatch",
+        "template": "Rich_room/rich_room_finish.png",
+        "threshold": 0.9,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "post_wait_freezes": 300,
+        "post_delay": 650,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点击「完成挑战」退出结算</font>"
+        }
+    },
+    "rich_room_dismiss_result": {
+        "max_hit": 3,
+        "recognition": "TemplateMatch",
+        "roi": [
+            300,
+            560,
+            680,
+            160
+        ],
+        "template": "SharedNode/click_anywhere_to_quit.png",
+        "threshold": 0.9,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "post_wait_freezes": 300,
+        "post_delay": 650,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点击退出丰饶结算页面</font>"
+        }
+    },
+    "rich_room_return_home_verify": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "check_main_screen_and_stop"
+        ],
+        "on_error": "retry_failed"
     }
 }

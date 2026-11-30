@@ -26,6 +26,7 @@
         ]
     },
     "back_main_screen": {
+        "max_hit": 24,
         "recognition": "TemplateMatch",
         "template": [
             "Startup/main_green_masked.png"
@@ -38,10 +39,11 @@
         "post_delay": 0,
         "timeout": 5000,
         "next": [
-            "[JumpBack]leave_the_team",
-            "[JumpBack]check_has_x",
-            "[JumpBack]close_notice",
             "check_main_screen",
+            "[JumpBack]return_home_claim_reward",
+            "[JumpBack]return_home_leave_team",
+            "[JumpBack]return_home_close_notice",
+            "[JumpBack]rich_room_complete_challenge",
             "[JumpBack]weekly_sign",
             "[JumpBack]close_chat",
             "[JumpBack]close_friend_rank",
@@ -52,14 +54,13 @@
             "[JumpBack]im_come_back",
             "[JumpBack]im_come_back_award",
             "[JumpBack]christmas_stocking",
-            "[JumpBack]level_up"
+            "[JumpBack]level_up",
+            "[JumpBack]return_home_uncertain_dialog",
+            "[JumpBack]return_home_close_x"
         ],
-        "on_error": [
-            "[JumpBack]shut_social_media",
-            "retry_failed"
-        ],
+        "on_error": "return_home_final_check",
         "focus": {
-            "Node.Action.Starting": "<font color=\"darkgray\">尝试返回主页面</font>"
+            "Node.Action.Starting": "<font color=\"darkgray\">尝试返回主界面</font>"
         }
     },
     "group_notice": {
@@ -136,7 +137,8 @@
         ],
         "template": "SharedNode/confirm.png",
         "pre_delay": 0,
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
         "post_wait_freezes": 500,
         "post_delay": 0
     },
@@ -377,6 +379,7 @@
         }
     },
     "im_come_back_award": {
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             470,
@@ -385,7 +388,8 @@
             191
         ],
         "expected": "领取礼物",
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">点击领取礼物</font>"
         }
@@ -741,12 +745,16 @@
     "retry_failed": {
         "pre_delay": 0,
         "post_delay": 0,
+        "timeout": 2500,
         "next": [
+            "check_main_screen_and_stop"
+        ],
+        "on_error": [
             "try_back_main_screen",
             "back_main_screen_failed"
         ],
         "focus": {
-            "Node.Action.Starting": "<font color=\"tomato\">超过重试次数!返回主页并结束任务</font>"
+            "Node.Action.Starting": "<font color=\"darkgray\">复核返回主页结果</font>"
         }
     },
     "try_back_main_screen": {
@@ -1426,8 +1434,349 @@
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "SecondaryPasswordClear",
-        "custom_action_param": {"psd": "0"},
+        "custom_action_param": {
+            "psd": "0"
+        },
         "post_delay": 0,
         "next": "back_main_screen_and_stop"
+    },
+    "return_home_reward_dialog": {
+        "recognition": "OCR",
+        "roi": [
+            320,
+            120,
+            640,
+            200
+        ],
+        "expected": [
+            "^领取成功$"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "return_home_claim_reward": {
+        "max_hit": 6,
+        "recognition": "And",
+        "all_of": [
+            "return_home_reward_dialog",
+            "return_home_team_button"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "post_delay": 500,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">确认领取奖励</font>"
+        }
+    },
+    "return_home_team_dialog": {
+        "recognition": "OCR",
+        "roi": [
+            260,
+            180,
+            760,
+            220
+        ],
+        "expected": [
+            "离开.{0,4}队伍",
+            "退出.{0,4}队伍"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "return_home_team_button": {
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    280,
+                    350,
+                    720,
+                    210
+                ],
+                "template": [
+                    "SharedNode/confirm.png",
+                    "SharedNode/confirm_small_2.png"
+                ],
+                "threshold": [
+                    0.85,
+                    0.9
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    280,
+                    350,
+                    720,
+                    210
+                ],
+                "expected": [
+                    "^确定$",
+                    "^确认$"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "return_home_team_overlay": {
+        "recognition": "Or",
+        "any_of": [
+            "return_home_team_dialog",
+            "return_home_team_button"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "return_home_team_gone": {
+        "recognition": "Or",
+        "any_of": [
+            "return_home_team_dialog",
+            "return_home_team_button"
+        ],
+        "inverse": true,
+        "pre_delay": 0,
+        "post_delay": 350
+    },
+    "return_home_leave_team": {
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "return_home_team_dialog",
+            "return_home_team_button"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "post_delay": 700,
+        "timeout": 4500,
+        "next": [
+            "check_main_screen",
+            "return_home_team_gone",
+            "return_home_leave_team"
+        ],
+        "on_error": "return_home_team_verify",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"darkgray\">确认离开当前队伍</font>"
+        }
+    },
+    "return_home_team_verify": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 4000,
+        "next": [
+            "check_main_screen",
+            "return_home_team_gone"
+        ],
+        "on_error": "back_main_screen_failed"
+    },
+    "return_home_close_x": {
+        "max_hit": 12,
+        "recognition": "Or",
+        "any_of": [
+            {
+                "sub_name": "big_x",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    610,
+                    0,
+                    670,
+                    229
+                ],
+                "template": "SharedNode/big_x.png",
+                "green_mask": true,
+                "threshold": 0.6
+            },
+            {
+                "sub_name": "announcement_x",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    610,
+                    0,
+                    670,
+                    229
+                ],
+                "template": "SharedNode/green_masked_x.png",
+                "green_mask": true,
+                "threshold": 0.6
+            },
+            {
+                "sub_name": "right_top_x",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    610,
+                    0,
+                    670,
+                    229
+                ],
+                "template": "SharedNode/x_right_top.png",
+                "green_mask": true,
+                "threshold": 0.6
+            },
+            {
+                "sub_name": "masked_x",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    610,
+                    0,
+                    670,
+                    229
+                ],
+                "template": "SharedNode/mask_x.png",
+                "green_mask": true,
+                "threshold": 0.68
+            },
+            {
+                "sub_name": "advanture_x",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    610,
+                    0,
+                    670,
+                    229
+                ],
+                "template": "SharedNode/advanture_x.png",
+                "green_mask": true,
+                "threshold": 0.68
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    1064,
+                    0,
+                    215,
+                    145
+                ],
+                "template": "Secret_realm/x.png"
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    1177,
+                    0,
+                    102,
+                    71
+                ],
+                "template": "Secret_realm/ninja_challenge_x.png"
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "custom_action_param": {
+            "unless": "return_home_team_overlay"
+        },
+        "post_wait_freezes": 500,
+        "post_delay": 400
+    },
+    "return_home_uncertain_dialog": {
+        "recognition": "Or",
+        "any_of": [
+            "return_home_team_dialog",
+            "return_home_team_button"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 4000,
+        "next": [
+            "[JumpBack]return_home_claim_reward",
+            "return_home_leave_team",
+            "return_home_team_gone"
+        ],
+        "on_error": "back_main_screen_failed"
+    },
+    "return_home_final_check": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 15000,
+        "next": [
+            "check_main_screen",
+            "[JumpBack]return_home_claim_reward",
+            "[JumpBack]return_home_leave_team",
+            "[JumpBack]return_home_close_notice",
+            "[JumpBack]rich_room_complete_challenge",
+            "[JumpBack]weekly_sign",
+            "[JumpBack]close_chat",
+            "[JumpBack]close_friend_rank",
+            "[JumpBack]direct_hit_quit",
+            "[JumpBack]naruto_club_x",
+            "[JumpBack]text_notice",
+            "[JumpBack]group_notice",
+            "[JumpBack]im_come_back",
+            "[JumpBack]im_come_back_award",
+            "[JumpBack]christmas_stocking",
+            "[JumpBack]level_up",
+            "[JumpBack]return_home_uncertain_dialog",
+            "[JumpBack]return_home_close_x"
+        ],
+        "on_error": "retry_failed",
+        "max_hit": 2
+    },
+    "return_home_close_notice": {
+        "max_hit": 4,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    180,
+                    123,
+                    905,
+                    325
+                ],
+                "template": "SharedNode/notice_x.png",
+                "threshold": 0.85
+            }
+        },
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
+        "custom_action_param": {
+            "unless": "return_home_team_overlay"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "next": [
+            "ensure_to_close",
+            "return_home_close_notice",
+            "back_main_screen"
+        ],
+        "on_error": "return_home_final_check",
+        "focus": {
+            "Node.Action.Starting": "关闭气泡弹窗"
+        }
+    },
+    "man_recovery_verify_home": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "man_recovery_home"
+        ],
+        "on_error": "man_recovery_failed"
+    },
+    "man_recovery_home": {
+        "max_hit": 1,
+        "recognition": "TemplateMatch",
+        "template": [
+            "Startup/main_green_masked.png"
+        ],
+        "green_mask": true,
+        "method": 10001,
+        "threshold": 0.9,
+        "pre_delay": 0,
+        "action": "DoNothing",
+        "post_delay": 0,
+        "next": [],
+        "on_error": []
+    },
+    "man_recovery_failed": {
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FailCurrentTask",
+        "post_delay": 0
     }
 }

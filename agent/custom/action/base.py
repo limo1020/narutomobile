@@ -45,6 +45,50 @@ class StopTaskList(CustomAction):
         return CustomAction.RunResult(success=False)
 
 
+@AgentServer.custom_action("FailCurrentTask")
+class FailCurrentTask(CustomAction):
+    """将当前任务记为失败，交给任务队列正常调度。"""
+
+    def run(
+        self,
+        context: Context,
+        argv: CustomAction.RunArg,
+    ) -> CustomAction.RunResult:
+        return CustomAction.RunResult(success=False)
+
+
+@AgentServer.custom_action("ClickRecognitionCenter")
+class ClickRecognitionCenter(CustomAction):
+    """点击识别框的中心，避免随机落点触及按钮边缘。"""
+
+    def run(
+        self,
+        context: Context,
+        argv: CustomAction.RunArg,
+    ) -> CustomAction.RunResult:
+        param = json.loads(argv.custom_action_param or "{}")
+        unless = param.get("unless") if isinstance(param, dict) else None
+        if unless:
+            image = context.tasker.controller.cached_image
+            if image is None:
+                return CustomAction.RunResult(success=False)
+            guard = context.run_recognition(unless, image, {})
+            if guard is not None and guard.hit:
+                logger.debug("确认弹窗仍在，取消关闭页面")
+                return CustomAction.RunResult(success=True)
+
+        x, y, width, height = argv.box
+        if width <= 0 or height <= 0:
+            logger.error("识别框无效，取消中心点击")
+            return CustomAction.RunResult(success=False)
+
+        click_x = x + width // 2
+        click_y = y + height // 2
+        logger.debug(f"点击识别框中心: ({click_x}, {click_y})")
+        job = context.tasker.controller.post_click(click_x, click_y).wait()
+        return CustomAction.RunResult(success=job.succeeded)
+
+
 @AgentServer.custom_action("Screenshot")
 class Screenshot(CustomAction):
     """
@@ -237,7 +281,8 @@ class GoIntoEntryByGuide(CustomAction):
         # 如果等级较低还有东西没解锁就会聚焦到这里
         # 此时需要先划到最顶上
         logger.info("滑动到最顶端")
-        while True:
+        max_top_sweep_attempts = 20
+        for _ in range(max_top_sweep_attempts):
             if context.tasker.stopping:
                 logger.info("任务停止，提前退出")
                 return CustomAction.RunResult(success=False)
@@ -258,6 +303,10 @@ class GoIntoEntryByGuide(CustomAction):
                 end_y=start[1],
                 end_hold=False,
             )
+
+        else:
+            logger.error("多次滑动后仍未找到列表顶部，结束当前入口查找，避免无限滑动")
+            return CustomAction.RunResult(success=False)
 
         max_sweep_attempts = 20
         box = None

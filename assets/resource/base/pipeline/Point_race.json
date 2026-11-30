@@ -148,10 +148,14 @@
         ],
         "template": "Point_race/select_opponent.png",
         "pre_delay": 0,
-        "post_delay": 0,
+        "post_delay": 400,
+        "timeout": 10000,
         "next": [
             "point_race_challenge",
-            "back_main_screen_and_stop"
+            "point_race_no_suitable_opponent"
+        ],
+        "on_error": [
+            "point_race_selection_failed"
         ],
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">开始选择对手</font>"
@@ -189,9 +193,13 @@
         "pre_delay": 0,
         "post_delay": 0,
         "rate_limit": 500,
+        "timeout": 10000,
         "next": [
             "point_race_challenge",
-            "back_main_screen_and_stop"
+            "point_race_no_suitable_opponent"
+        ],
+        "on_error": [
+            "point_race_selection_failed"
         ]
     },
     "point_race_in_cross_server": {
@@ -204,11 +212,45 @@
         ],
         "template": "Point_race/cross_server_gold_reflash.png",
         "pre_delay": 0,
-        "post_delay": 0,
+        "post_delay": 400,
+        "timeout": 10000,
         "next": [
             "point_race_challenge",
-            "back_main_screen_and_stop"
+            "point_race_no_suitable_opponent"
+        ],
+        "on_error": [
+            "point_race_selection_failed"
         ]
+    },
+    "point_race_no_suitable_opponent": {
+        "recognition": {
+            "type": "Custom",
+            "param": {
+                "custom_recognition": "FindToChallenge",
+                "custom_recognition_param": {
+                    "fource_battle": false,
+                    "skip_if_no_opponent": true
+                }
+            }
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "back_main_screen_and_stop"
+        ],
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DarkGoldenRod\">积分赛没有符合战力条件的对手，按设置跳过挑战</font>"
+        }
+    },
+    "point_race_selection_failed": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "back_main_screen_and_stop"
+        ],
+        "focus": {
+            "Node.Action.Starting": "<font color=\"tomato\">积分赛战力识别多次失败，结束本次挑战</font>"
+        }
     },
     "point_race_challenge": {
         "recognition": {
@@ -221,7 +263,12 @@
             }
         },
         "pre_delay": 0,
-        "action": "Click",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickRecognitionCenter"
+            }
+        },
         "post_delay": 0,
         "timeout": 30000,
         "next": [

@@ -1,3 +1,4 @@
 [submodule "Android/MaaFwApp"]
 	path = Android/MaaFwApp
-	url = https://github.com/Aliothmoon/MaaFwApp.git
+	url = https://github.com/limo1020/narutomobile.git
+	branch = man/android

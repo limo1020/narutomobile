@@ -567,6 +567,12 @@
     },
     "pursuit_dawn_organization_award": {
         "recognition": "TemplateMatch",
+        "roi": [
+            390,
+            567,
+            696,
+            152
+        ],
         "template": "Group/dawn_organization_award_check.png",
         "pre_delay": 0,
         "post_delay": 400,
@@ -606,12 +612,19 @@
         "threshold": 0.97,
         "pre_delay": 0,
         "action": "Click",
-        "post_wait_freezes": 900,
+        "post_wait_freezes": {
+            "time": 400,
+            "target": [
+                467,
+                271,
+                313,
+                237
+            ],
+            "threshold": 0.8
+        },
         "post_delay": 0,
         "next": [
-            "check_no_pursuit_dawn_organization_award",
-            "one_key_get_pursuit_dawn_organization_award",
-            "[JumpBack]get_pursuit_dawn_organization_award",
+            "pursuit_dawn_organization_in_award",
             "pursuit_dawn_organization_award_undone"
         ],
         "focus": {
@@ -628,8 +641,7 @@
         ],
         "template": "Group/one_key_dawn_organization_award.png",
         "pre_delay": 0,
-        "action": "Swipe",
-        "duration": 30,
+        "action": "Click",
         "post_delay": 200,
         "next": [
             "back_main_screen_and_stop"
@@ -649,7 +661,16 @@
         "template": "Group/dawn_organization_award_waiting.png",
         "pre_delay": 0,
         "action": "Click",
-        "post_wait_freezes": 200,
+        "post_wait_freezes": {
+            "time": 400,
+            "target": [
+                467,
+                271,
+                313,
+                237
+            ],
+            "threshold": 0.8
+        },
         "post_delay": 0,
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取追击晓组织奖励</font>"
@@ -675,6 +696,7 @@
         }
     },
     "swipe_for_pursuit_dawn_organization_award": {
+        "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": [
             160,
@@ -697,12 +719,14 @@
             111,
             61
         ],
-        "duration": 50,
+        "end_hold": 100,
+        "duration": 450,
         "post_wait_freezes": 400,
-        "post_delay": 0,
+        "post_delay": 300,
         "next": [
-            "check_no_pursuit_dawn_organization_award_1",
-            "[JumpBack]get_pursuit_dawn_organization_award_1"
+            "one_key_get_pursuit_dawn_organization_award",
+            "[JumpBack]get_pursuit_dawn_organization_award_1",
+            "check_no_pursuit_dawn_organization_award_1"
         ],
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">下滑寻找追击晓组织奖励</font>"
@@ -719,7 +743,16 @@
         "template": "Group/dawn_organization_award_waiting.png",
         "pre_delay": 0,
         "action": "Click",
-        "post_wait_freezes": 200,
+        "post_wait_freezes": {
+            "time": 400,
+            "target": [
+                467,
+                271,
+                313,
+                237
+            ],
+            "threshold": 0.8
+        },
         "post_delay": 0,
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取追击晓组织奖励</font>"
@@ -738,10 +771,12 @@
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
+            "swipe_for_pursuit_dawn_organization_award",
             "back_main_screen_and_stop"
         ]
     },
     "yesterday_award_entry": {
+        "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": [
             402,
@@ -752,54 +787,123 @@
         "template": "Group/yesterday_award.png",
         "green_mask": true,
         "pre_delay": 0,
-        "action": "Click",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickRecognitionCenter"
+            }
+        },
         "post_wait_freezes": 400,
-        "post_delay": 0,
+        "post_delay": 600,
+        "timeout": 6000,
         "next": [
-            "yesterday_award_done",
-            "[JumpBack]get_yesterday_award"
+            "[JumpBack]group_yesterday_reward_confirm",
+            "get_yesterday_award",
+            "yesterday_award_done"
         ],
+        "on_error": "group_yesterday_claim_failed",
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">检测昨日奖励</font>"
         }
     },
     "yesterday_award_done": {
-        "recognition": "TemplateMatch",
-        "roi": [
-            722,
-            185,
-            149,
-            444
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    650,
+                    150,
+                    400,
+                    500
+                ],
+                "template": "Group/get_yesterday_award.png"
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    650,
+                    150,
+                    400,
+                    500
+                ],
+                "expected": [
+                    "^领取$"
+                ]
+            }
         ],
-        "template": "Group/get_yesterday_award.png",
         "inverse": true,
         "pre_delay": 0,
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                350,
+                150,
+                700,
+                500
+            ],
+            "threshold": 0.8
+        },
         "post_delay": 300,
+        "timeout": 6000,
         "next": [
-            "close_yesterday_award"
+            "group_yesterday_finish_close"
         ],
+        "on_error": "group_yesterday_claim_failed",
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">昨日奖励已完成</font>"
         }
     },
     "get_yesterday_award": {
-        "recognition": "TemplateMatch",
-        "roi": [
-            722,
-            185,
-            149,
-            444
+        "max_hit": 12,
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    650,
+                    150,
+                    400,
+                    500
+                ],
+                "template": "Group/get_yesterday_award.png"
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    650,
+                    150,
+                    400,
+                    500
+                ],
+                "expected": [
+                    "^领取$"
+                ]
+            }
         ],
-        "template": "Group/get_yesterday_award.png",
+        "pre_wait_freezes": 200,
         "pre_delay": 0,
-        "action": "Click",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickRecognitionCenter"
+            }
+        },
         "post_wait_freezes": 200,
-        "post_delay": 0,
+        "post_delay": 450,
+        "timeout": 6000,
+        "next": [
+            "[JumpBack]group_yesterday_reward_confirm",
+            "get_yesterday_award",
+            "yesterday_award_done"
+        ],
+        "on_error": "group_yesterday_claim_failed",
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">领取昨日奖励</font>"
         }
     },
     "close_yesterday_award": {
+        "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": [
             983,
@@ -809,12 +913,19 @@
         ],
         "template": "Group/yesterday_award_done.png",
         "pre_delay": 0,
-        "action": "Click",
+        "action": "Custom",
         "post_wait_freezes": 500,
-        "post_delay": 0,
+        "post_delay": 400,
+        "timeout": 6000,
+        "next": [
+            "group_yesterday_closed",
+            "close_yesterday_award"
+        ],
+        "on_error": "group_yesterday_claim_failed",
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">关闭昨日奖励界面</font>"
-        }
+        },
+        "custom_action": "ClickRecognitionCenter"
     },
     "group_in_center_enter": {
         "recognition": "TemplateMatch",
@@ -866,5 +977,131 @@
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">组织祈福未完成</font>"
         }
+    },
+    "group_yesterday_reward_confirm": {
+        "max_hit": 12,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "Or",
+                "any_of": [
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            280,
+                            90,
+                            720,
+                            250
+                        ],
+                        "expected": [
+                            "领取成功",
+                            "恭喜.*获",
+                            "获得奖励"
+                        ]
+                    },
+                    {
+                        "recognition": "TemplateMatch",
+                        "template": "Group/confirm_group_pray.png"
+                    }
+                ]
+            },
+            {
+                "recognition": "Or",
+                "any_of": [
+                    {
+                        "recognition": "TemplateMatch",
+                        "roi": [
+                            350,
+                            350,
+                            580,
+                            290
+                        ],
+                        "template": "Group/confirm_copper_pray_done.png"
+                    },
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            350,
+                            350,
+                            580,
+                            290
+                        ],
+                        "expected": [
+                            "^确定$",
+                            "^确认$"
+                        ]
+                    }
+                ]
+            }
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ClickRecognitionCenter"
+            }
+        },
+        "post_delay": 400,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">确认昨日祈福奖励</font>"
+        }
+    },
+    "group_yesterday_closed": {
+        "recognition": "TemplateMatch",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">已确认昨日奖励窗口关闭，继续组织任务</font>"
+        },
+        "roi": [
+            460,
+            530,
+            250,
+            130
+        ],
+        "template": "Group/copper_pray.png",
+        "method": 10001,
+        "threshold": 0.94
+    },
+    "group_yesterday_claim_failed": {
+        "pre_delay": 0,
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "FailCurrentTask"
+            }
+        },
+        "post_delay": 0,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"tomato\">昨日祈福奖励未确认完成，结束当前组织任务</font>"
+        }
+    },
+    "pursuit_dawn_organization_in_award": {
+        "recognition": "TemplateMatch",
+        "roi": [
+            160,
+            201,
+            150,
+            103
+        ],
+        "template": "Group/check_in_dawn_organization_award.png",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "one_key_get_pursuit_dawn_organization_award",
+            "[JumpBack]get_pursuit_dawn_organization_award",
+            "check_no_pursuit_dawn_organization_award"
+        ]
+    },
+    "group_yesterday_finish_close": {
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 6000,
+        "next": [
+            "group_yesterday_closed",
+            "close_yesterday_award"
+        ],
+        "on_error": "group_yesterday_claim_failed"
     }
 }
