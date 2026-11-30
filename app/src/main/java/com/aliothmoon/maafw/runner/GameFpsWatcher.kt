@@ -35,6 +35,7 @@ class GameFpsWatcher(
     private val reader: GameFpsReader,
     private val journal: RunJournal,
     private val scope: CoroutineScope,
+    private val targetFrameRate: () -> Int = { 60 },
 ) {
 
     private val _fps = MutableStateFlow<Float?>(null)
@@ -45,11 +46,12 @@ class GameFpsWatcher(
     fun start(executionId: String) {
         stop()
         // 每轮自带判定器：stop 不等旧一轮退出，它可能还在判定，共用一个会被两轮同时改
-        val advisor = GameFpsAdvisor()
+        val target = com.aliothmoon.maafw.constant.PreviewFrameRates.normalize(targetFrameRate())
+        val advisor = GameFpsAdvisor(targetFrameRate = target)
         job = scope.launch {
             while (isActive) {
                 delay(POLL_INTERVAL_MS)
-                pollOnce(executionId, advisor)
+                pollOnce(executionId, advisor, target)
             }
         }
     }
@@ -61,7 +63,7 @@ class GameFpsWatcher(
         _fps.value = null
     }
 
-    internal suspend fun pollOnce(executionId: String, advisor: GameFpsAdvisor) {
+    internal suspend fun pollOnce(executionId: String, advisor: GameFpsAdvisor, target: Int = 60) {
         val value = reader.readGameFps()
         // 读数取消不掉（binder 调用），已停的一轮读回来直接丢：不把旧帧率写回已清空的状态，也不再判定
         currentCoroutineContext().ensureActive()
@@ -70,10 +72,10 @@ class GameFpsWatcher(
             val fps = advice.medianFps.roundToInt()
             when (advice.level) {
                 GameFpsAdvisor.Level.LOW ->
-                    journal.note(executionId, RunNote.Error, uiTextOf(R.string.run_log_game_fps_low, fps))
+                    journal.note(executionId, RunNote.Warning, uiTextOf(R.string.run_log_game_fps_low, fps, target))
 
                 GameFpsAdvisor.Level.DEGRADED ->
-                    journal.note(executionId, RunNote.Warning, uiTextOf(R.string.run_log_game_fps_degraded, fps))
+                    journal.note(executionId, RunNote.Warning, uiTextOf(R.string.run_log_game_fps_degraded, fps, target))
             }
         }
     }

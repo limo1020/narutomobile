@@ -55,6 +55,7 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 val runnerModule = module {
+    single { com.aliothmoon.maafw.automation.KeepAwakeManager(androidContext(), get(named<AppCoroutineScope>())) }
     // StubRunnerPort 保留给测试与 Preview，不再进 DI
     single<RunnerPort> {
         val context = androidContext()
@@ -64,8 +65,11 @@ val runnerModule = module {
             nativeLibraryDir = context.applicationInfo.nativeLibraryDir,
             runMode = get<AppSettingsManager>().runMode::value,
             resolutionPreset = get<AppSettingsManager>().resolutionPreset::value,
+            previewFrameRate = get<AppSettingsManager>().previewFrameRate::value,
             debugMode = get<AppSettingsManager>().debugMode::value,
             saveOnError = get<AppSettingsManager>().saveOnError::value,
+            recoverAfterFailure = get<AppSettingsManager>().recoverAfterFailure::value,
+            taskTimeoutMinutes = get<AppSettingsManager>().taskTimeoutMinutes::value,
             scope = get(named<AppCoroutineScope>()),
             servicePort = get(),
             textInputSink = { get<AccessibilityTextInputSink>() },
@@ -126,6 +130,7 @@ val runnerModule = module {
             reader = RemoteGameFpsReader(get()),
             journal = get(),
             scope = get(named<AppCoroutineScope>()),
+            targetFrameRate = { get<AppSettingsManager>().previewFrameRate.value },
         )
     }
 

@@ -2,6 +2,7 @@ package com.aliothmoon.maafw.session
 
 import android.view.Surface
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.domain.Diagnostic
 import com.aliothmoon.maafw.domain.OptionEditorState
 import com.aliothmoon.maafw.domain.OptionSectionState
@@ -21,7 +22,6 @@ import com.aliothmoon.maafw.i18n.UiText
 import com.aliothmoon.maafw.i18n.uiTextOf
 import com.aliothmoon.maafw.privileged.PrivilegedServiceState
 import com.aliothmoon.maafw.privileged.RemoteAccessState
-import com.aliothmoon.maafw.privileged.ShizukuReadiness
 import com.aliothmoon.maafw.privileged.SystemPermission
 import com.aliothmoon.maafw.privileged.SystemPermissionState
 import com.aliothmoon.maafw.project.PiInstallState
@@ -32,6 +32,7 @@ import com.aliothmoon.maafw.runner.ResolutionPreset
 import com.aliothmoon.maafw.runner.ResolutionPresets
 import com.aliothmoon.maafw.runner.RunnerPhase
 import com.aliothmoon.maafw.runner.RunnerState
+import com.aliothmoon.maafw.runner.RunResumePoint
 import com.aliothmoon.maafw.runner.isBusy
 
 /** 跨页工作会话聚合态；Activity 作用域单实例，UI 只读 */
@@ -60,17 +61,25 @@ data class SessionUiState(
     val sessionDiagnostics: List<Diagnostic> = emptyList(),
     val runner: RunnerState = RunnerState(),
     val themeMode: ThemeMode = ThemeMode.System,
-    val themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
+    val themeStyle: ThemeStyle = ThemeStyle.REFINED,
     val debugMode: Boolean = false,
     /** 节点出错时存现场图；默认开，对应 MaaGlobalOption_SaveOnError */
     val saveOnError: Boolean = true,
+    val recoverAfterFailure: Boolean = true,
+    val taskTimeoutMinutes: Int = 30,
     val runMode: RunMode = RunMode.BACKGROUND,
     val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,
     val screenSaverEnabled: Boolean = false,
     /** 全局的跑完关目标应用；与 ScheduleStrategy 上的同名选项并存，本项优先 */
     val closeAppAfterTask: Boolean = false,
     val touchPreviewEnabled: Boolean = true,
+    /** null 表示还未读取，或系统当前不支持读取该游戏的音频权限。 */
+    val gameMuted: Boolean? = null,
+    val gameAudioChanging: Boolean = false,
     val resolutionPreset: ResolutionPreset = ResolutionPresets.default,
+    val previewFrameRate: Int = PreviewFrameRates.DEFAULT,
+    val logBackgroundOpacity: Int = 94,
+    val keepAwake: com.aliothmoon.maafw.automation.KeepAwakeUiState = com.aliothmoon.maafw.automation.KeepAwakeUiState(),
     /**
      * 预览画面的尺寸：后台模式是虚拟屏尺寸（PI controller 的 display_* 推导），
      * 前台模式即设备屏幕尺寸。项目未就绪时为 null
@@ -81,7 +90,6 @@ data class SessionUiState(
     val remoteAccess: RemoteAccessState = RemoteAccessState(),
     /** 授权请求进行中；只压按钮，不进 configurationLocked */
     val remoteAccessGranting: Boolean = false,
-    val shizukuReadiness: ShizukuReadiness = ShizukuReadiness(),
     val privilegedService: PrivilegedServiceState = PrivilegedServiceState.Disconnected,
     val systemPermissions: SystemPermissionState = SystemPermissionState(),
 ) {
@@ -132,7 +140,7 @@ data class SessionUiState(
             else -> ServiceStatus(uiTextOf(R.string.home_status_ready), StatusTone.Primary)
         }
 
-    /** 唯一锁定规则：RunnerPhase.isBusy */
+    /** 执行期间冻结运行配置。 */
     val configurationLocked: Boolean
         get() = runner.phase.isBusy
 
@@ -141,7 +149,17 @@ data class SessionUiState(
         get() = (projectState as? ProjectState.Ready)?.diagnostics.orEmpty() + sessionDiagnostics
 
     val canStart: Boolean
-        get() = runner.phase == RunnerPhase.Idle && activeConfiguration != null
+        get() = runner.phase == RunnerPhase.Idle && activeConfiguration != null && !configurationLocked
+
+    val resumableTask: RunResumePoint?
+        get() {
+            val configuration = activeConfiguration ?: return null
+            return runner.resumePoint?.takeIf { point ->
+                configuration.id == point.configurationId && configuration.tasks.any {
+                    it.instanceId == point.taskInstanceId && it.effectiveEnabled
+                }
+            }
+        }
 }
 
 /**
@@ -165,6 +183,8 @@ enum class PreviewTouchAction { Down, Move, Up }
 enum class TaskSurface { InApp, Overlay }
 
 sealed interface SessionIntent {
+    data class SetGameMuted(val muted: Boolean) : SessionIntent
+    data class SetKeepAwake(val enabled: Boolean) : SessionIntent
     data class CreateConfiguration(val name: String) : SessionIntent
 
     /**
@@ -256,6 +276,8 @@ sealed interface SessionIntent {
     data class SetDebugMode(val enabled: Boolean) : SessionIntent
 
     data class SetSaveOnError(val enabled: Boolean) : SessionIntent
+    data class SetRecoverAfterFailure(val enabled: Boolean) : SessionIntent
+    data class SetTaskTimeoutMinutes(val minutes: Int) : SessionIntent
 
     /** 主屏 / 后台虚拟屏；运行中不允许改，下一轮才生效 */
     data class SetRunMode(val mode: RunMode) : SessionIntent
@@ -280,6 +302,10 @@ sealed interface SessionIntent {
 
     /** 虚拟屏分辨率偏好：720P / 1080P */
     data class SetResolutionPreset(val preset: ResolutionPreset) : SessionIntent
+
+    data class SetPreviewFrameRate(val framesPerSecond: Int) : SessionIntent
+
+    data class SetLogBackgroundOpacity(val percent: Int) : SessionIntent
 
     /**
      * 开启前台模式的控制层
@@ -312,10 +338,12 @@ sealed interface SessionIntent {
      *
      * [surface] 区分入口：应用内前台仍拦，悬浮窗放行。定时不走这条 Intent。
      * [acknowledged] 是用户在 [SessionEffect.ConfirmStart] 上点过头的项，原样带回来重发
+     * [startFromTask] 可由列表选中，也可来自停止时的记录；两者都先准备游戏并确认主页。
      */
     data class Start(
         val surface: TaskSurface = TaskSurface.InApp,
         val acknowledged: Set<ConfirmToken> = emptySet(),
+        val startFromTask: RunResumePoint? = null,
     ) : SessionIntent
     data object Stop : SessionIntent
 
@@ -346,13 +374,6 @@ sealed interface SessionIntent {
      */
     data object TogglePrivilegedService : SessionIntent
 
-    /** 引导弹窗上的「跳过检查」；只压引导，不影响授权判定 */
-    data object SkipShizukuCheck : SessionIntent
-
-    /** 两者都要 Context 拉起外部 Activity，VM 转成 Effect 交给 UI */
-    data object InstallShizuku : SessionIntent
-    data object OpenShizuku : SessionIntent
-
     /** 系统权限页要 Activity 做宿主，同样转成 Effect */
     data class RequestSystemPermission(val permission: SystemPermission) : SessionIntent
 
@@ -372,11 +393,13 @@ sealed interface SessionEffect {
      *
      * [acknowledged] 已含本次这项：几项都要问时逐个弹，前面点过的跟着累积，VM 不必记
      */
-    data class ConfirmStart(val prompt: UiText, val acknowledged: Set<ConfirmToken>) : SessionEffect
+    data class ConfirmStart(
+        val prompt: UiText,
+        val acknowledged: Set<ConfirmToken>,
+        val startFromTask: RunResumePoint? = null,
+    ) : SessionEffect
 
     /** 拉起外部 Activity 需要 Context，由 Route 层执行 */
-    data object InstallShizuku : SessionEffect
-    data object OpenShizuku : SessionEffect
     data class RequestSystemPermission(val permission: SystemPermission) : SessionEffect
 
     /**

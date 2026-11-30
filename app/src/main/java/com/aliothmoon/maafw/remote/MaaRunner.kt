@@ -16,11 +16,14 @@ import com.aliothmoon.maafw.remote.internal.VirtualDisplayManager
 import com.aliothmoon.maafw.runner.AgentPayload
 import com.aliothmoon.maafw.runner.RunOutcome
 import com.aliothmoon.maafw.runner.RunPlanPayload
+import com.aliothmoon.maafw.runner.RuntimeTaskPayload
+import com.aliothmoon.maafw.runner.TaskExecutionLimits
 import com.aliothmoon.maafw.runner.runPlanWireJson
 import com.aliothmoon.maafw.third.Ln
 import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
@@ -78,6 +81,12 @@ class MaaRunner(private val agentHost: AgentHost) {
     @Volatile
     private var saveOnError = true
 
+    @Volatile
+    private var recovering = false
+
+    @Volatile
+    private var taskGuard: TaskExecutionGuard? = null
+
     private class ActiveAgent(val client: Pointer, val session: AgentSession) {
         /** 这个 client 当前登记着的对象；null 表示还没登记 */
         var sinks: SinkTargets? = null
@@ -99,8 +108,18 @@ class MaaRunner(private val agentHost: AgentHost) {
     /** JNA 回调必须被强引用住，否则会被 GC，native 回调时踩空 */
     private val eventSink = MaaFrameworkLibrary.MaaEventCallback { _, message, detailsJson, _ ->
         Ln.i("MaaEventCallback on $message")
+        runCatching { taskGuard?.onEvent(message.orEmpty(), detailsJson.orEmpty()) }
+            .onFailure { Ln.w("MaaRunner: guard event ignored: ${it.message}") }
         runCatching {
-            callbackRef.get()?.onEvent(message.orEmpty(), detailsJson.orEmpty())
+            val details = if (message?.startsWith("Tasker.Task.") == true) {
+                val original = runPlanWireJson.parseToJsonElement(detailsJson ?: "{}") as? JsonObject
+                buildJsonObject {
+                    original?.forEach { (key, value) -> put(key, value) }
+                    put("runner_managed", true)
+                    put("internal_recovery", recovering)
+                }.toString()
+            } else detailsJson.orEmpty()
+            callbackRef.get()?.onEvent(message.orEmpty(), details)
         }.onFailure {
             // 回调穿回 native 会直接崩进程
             Ln.w("MaaRunner: event dispatch failed: ${it.message}")
@@ -207,6 +226,13 @@ class MaaRunner(private val agentHost: AgentHost) {
                 Ln.w("MaaRunner: already running")
                 return false
             }
+            val lib = MaaFrameworkLoader.library
+            if (lib != null && tasker != null &&
+                (lib.MaaTaskerRunning(tasker).toInt() != 0 || lib.MaaTaskerStopping(tasker).toInt() != 0)
+            ) {
+                Ln.w("MaaRunner: previous native task has not stopped; refuse a new run")
+                return false
+            }
             running = true
             stopRequested = false
         }
@@ -265,44 +291,27 @@ class MaaRunner(private val agentHost: AgentHost) {
                 return
             }
 
-            var anyFailed = false
-            var cancelled = false
-            payload.tasks.forEachIndexed { index, task ->
-                if (cancelled) return@forEachIndexed
-                if (stopRequested(lib)) {
-                    cancelled = true
-                    return@forEachIndexed
-                }
-                notify { onTaskStarted(task.taskName, index, payload.tasks.size) }
-
-                val overrides = JsonArray(task.pipelineOverrides).toString()
-                val currentTasker = synchronized(lifecycleLock) { tasker }
-                val taskId = lib.MaaTaskerPostTask(currentTasker, task.entry, overrides)
-                if (taskId == INVALID_ID) {
-                    anyFailed = true
-                    // 上面查过之后才叫停的，Tasker 正在停，新任务投不进去
-                    val stopped = isStopRequested()
-                    notify { onTaskFinished(task.taskName, false, "PostTask 被拒绝", stopped) }
-                    return@forEachIndexed
-                }
-                val status = lib.MaaTaskerWait(currentTasker, taskId)
-                val success = status == MaaStatus.SUCCEEDED
-                if (!success) anyFailed = true
-                // PostStop 一发，在跑的任务就带着失败从 Wait 返回：外壳叫停的不算任务自己失败。
-                // 只认外壳的 stop，pipeline 经 agent 自己 PostStop 的照旧算失败
-                val stopped = !success && isStopRequested()
-                notify { onTaskFinished(task.taskName, success, statusText(status), stopped) }
-
-                // Stop 之后 Tasker 会把剩余任务直接判失败，这里提前收尾避免刷一串假失败
-                if (lib.MaaTaskerStopping(currentTasker).toInt() != 0) {
-                    cancelled = true
-                }
-            }
-
-            outcome = when {
-                cancelled -> RunOutcome.CANCELLED
-                anyFailed -> RunOutcome.COMPLETED_WITH_FAILURES
-                else -> RunOutcome.COMPLETED
+            val result = TaskSequenceExecutor.run(
+                tasks = payload.tasks,
+                recoverAfterFailure = payload.recoverAfterFailure,
+                isUserStopped = ::isStopRequested,
+                execute = { task -> executeGuardedTask(lib, task, payload.taskTimeoutMinutes) },
+                recoverToHome = { task, next -> recoverToHome(lib, task.taskName, next?.taskName) },
+                onStarted = { task, index -> notify { onTaskStarted(task.taskName, index, payload.tasks.size) } },
+                onFinished = { task, attempt, stopped ->
+                    notify { onTaskFinished(task.taskName, attempt.success, attempt.message, stopped) }
+                },
+                prepareBeforeTasks = {
+                    !payload.prepareGameBeforeStart || prepareSelectedTaskStart(lib, payload)
+                },
+                completeAfterReturn = { task, next ->
+                    recoverToHome(lib, task.taskName, next?.taskName, completionConfirmed = true)
+                },
+            )
+            outcome = result.outcome
+            reason = result.reason
+            if (!payload.recoverAfterFailure && outcome == RunOutcome.COMPLETED_WITH_FAILURES) {
+                recoveryFocus("当前任务失败，已按设置停止整轮任务", error = true)
             }
         } catch (e: Throwable) {
             reason = "${e.javaClass.simpleName}: ${e.message}"
@@ -312,6 +321,8 @@ class MaaRunner(private val agentHost: AgentHost) {
                 running = false
                 stopRequested = false
             }
+            recovering = false
+            taskGuard = null
             // agent 输出按窗口攒批，晚于终局到 app 就进不了这一轮的日志。比如 go-service 在任务开始时
             // 查出分辨率不对，先打警告再 PostStop，警告还攒在批里这一轮就收尾了。同一线程先交，顺序不会乱
             agents.forEach { runCatching { it.session.flushOutput() } }
@@ -319,17 +330,161 @@ class MaaRunner(private val agentHost: AgentHost) {
         }
     }
 
-    private fun isStopRequested(): Boolean = synchronized(lifecycleLock) {
-        running && stopRequested
+    private fun executeGuardedTask(lib: MaaFrameworkLibrary, task: RuntimeTaskPayload, timeoutMinutes: Int): TaskAttempt {
+        val timeout = TimeUnit.MINUTES.toMillis(TaskExecutionLimits.normalize(timeoutMinutes).toLong())
+        val guard = TaskExecutionGuard(task.entry, timeout)
+        taskGuard = guard
+        try {
+            val handleAndId = synchronized(lifecycleLock) {
+                if (stopRequested) null else tasker?.let { handle ->
+                    handle to lib.MaaTaskerPostTask(handle, task.entry, JsonArray(task.pipelineOverrides).toString())
+                }
+            } ?: return TaskAttempt(false, "PostTask 被拒绝")
+            val (handle, id) = handleAndId
+            if (id == INVALID_ID) return TaskAttempt(false, "PostTask 被拒绝")
+            guard.bindTask(task.entry, id)
+            val result = GuardedTaskWaiter.wait(
+                status = {
+                    val status = lib.MaaTaskerStatus(handle, id)
+                    if (status == MaaStatus.SUCCEEDED && lib.MaaTaskerStopping(handle).toInt() != 0)
+                        MaaStatus.FAILED else status
+                },
+                isUserStopped = ::isStopRequested,
+                failureReason = guard::failureReason,
+                abort = { reason ->
+                    if (guard.completedBeforeReturnFailure()) {
+                        recoveryFocus("丰饶结算已确认，退出阶段重试过多，正在安全结束本次退出流程…")
+                    } else recoveryFocus(reason, error = true)
+                    val stopped = settleForRecovery(lib, handle, System.nanoTime() + TimeUnit.SECONDS.toNanos(5))
+                    if (!stopped && !isStopRequested()) {
+                        recoveryFocus("底层执行未能停止，已结束本轮，请重新加载服务", error = true)
+                    }
+                    stopped
+                },
+                sleep = { Thread.sleep(TASK_GUARD_POLL_MILLIS) },
+            )
+            return result.copy(completedBeforeReturnFailure = !result.success && guard.completedBeforeReturnFailure())
+        } finally {
+            if (taskGuard === guard) taskGuard = null
+        }
     }
 
-    private fun stopRequested(lib: MaaFrameworkLibrary): Boolean {
-        val handle = synchronized(lifecycleLock) {
-            if (!running || !stopRequested) return false
-            tasker
+    /** A failed task can request PostStop itself. Drain that request before posting recovery. */
+    private fun settleForRecovery(lib: MaaFrameworkLibrary, handle: Pointer, deadline: Long): Boolean {
+        val stopId = synchronized(lifecycleLock) {
+            if (stopRequested) return false
+            lib.MaaTaskerPostStop(handle)
         }
-        if (handle != null) lib.MaaTaskerPostStop(handle)
-        return true
+        if (stopId == INVALID_ID) return lib.MaaTaskerRunning(handle).toInt() == 0 && lib.MaaTaskerStopping(handle).toInt() == 0
+        val stopDeadline = minOf(deadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(5))
+        while (System.nanoTime() < stopDeadline && !isStopRequested()) {
+            val status = lib.MaaTaskerStatus(handle, stopId)
+            if (status != MaaStatus.PENDING && status != MaaStatus.RUNNING &&
+                lib.MaaTaskerRunning(handle).toInt() == 0 && lib.MaaTaskerStopping(handle).toInt() == 0
+            ) return true
+            Thread.sleep(TASKER_STOP_POLL_MILLIS)
+        }
+        return false
+    }
+
+    private fun waitForRecovery(lib: MaaFrameworkLibrary, handle: Pointer, id: Long, deadline: Long): Boolean {
+        if (id == INVALID_ID) return false
+        while (!isStopRequested() && System.nanoTime() < deadline) {
+            when (lib.MaaTaskerStatus(handle, id)) {
+                MaaStatus.SUCCEEDED -> return true
+                MaaStatus.PENDING, MaaStatus.RUNNING -> Thread.sleep(TASKER_STOP_POLL_MILLIS)
+                else -> return false
+            }
+        }
+        lib.MaaTaskerPostStop(handle)
+        return false
+    }
+
+    private fun prepareSelectedTaskStart(lib: MaaFrameworkLibrary, payload: RunPlanPayload): Boolean {
+        val selected = payload.tasks.firstOrNull()?.taskName ?: return false
+        if (isStopRequested()) return false
+        recovering = true
+        try {
+            payload.startPreparation?.let { startup ->
+                recoveryFocus("从「$selected」开始前，正在打开火影并准备游戏环境…")
+                val attempt = executeGuardedTask(lib, startup, timeoutMinutes = 5)
+                if (isStopRequested()) {
+                    recoveryFocus("已手动停止，取消启动前准备")
+                    return false
+                }
+                if (!attempt.canRecover) {
+                    recoveryFocus("游戏准备未能安全结束，已停止：${attempt.message}", error = true)
+                    return false
+                }
+                if (!attempt.success) recoveryFocus("启动流程尚未确认主页，正在尝试返回主页…")
+            }
+            return recoverToHome(lib, selected, selected, preparingStart = true)
+        } finally {
+            recovering = false
+        }
+    }
+
+    private fun recoverToHome(
+        lib: MaaFrameworkLibrary,
+        failedTask: String,
+        nextTask: String?,
+        preparingStart: Boolean = false,
+        completionConfirmed: Boolean = false,
+    ): Boolean {
+        if (isStopRequested()) return false
+        val handle = synchronized(lifecycleLock) { tasker } ?: return false
+        recovering = true
+        recoveryFocus(when {
+            preparingStart -> "正在返回并确认游戏主页，准备从「$nextTask」开始…"
+            completionConfirmed -> "「$failedTask」结算已确认，正在重新完成退出并核实主页…"
+            else -> "任务「$failedTask」失败，正在自动返回游戏主页…"
+        })
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45)
+        var recovered = false
+        try {
+            if (!settleForRecovery(lib, handle, deadline)) return false
+            val backId = synchronized(lifecycleLock) {
+                if (stopRequested) INVALID_ID else lib.MaaTaskerPostTask(handle, "back_main_screen_and_stop", "[]")
+            }
+            // The existing return-home pipeline may end with StopTask. Its status alone is not proof of home.
+            waitForRecovery(lib, handle, backId, deadline)
+            if (!settleForRecovery(lib, handle, deadline)) return false
+            val verifyId = synchronized(lifecycleLock) {
+                if (stopRequested) INVALID_ID else lib.MaaTaskerPostTask(handle, "man_recovery_verify_home", "[]")
+            }
+            recovered = waitForRecovery(lib, handle, verifyId, deadline)
+            return recovered
+        } finally {
+            if (!recovered) lib.MaaTaskerPostStop(handle)
+            when {
+                isStopRequested() -> recoveryFocus("已手动停止，取消自动返回与后续任务")
+                preparingStart && !recovered -> recoveryFocus("启动前返回主页失败，所选任务及后续任务均未执行", error = true)
+                completionConfirmed && !recovered -> recoveryFocus("「$failedTask」已结算，但未能确认返回主页，已停止后续任务", error = true)
+                !recovered -> recoveryFocus("「$failedTask」返回主页失败，已停止后续任务", error = true)
+                preparingStart -> recoveryFocus("已确认回到主页，现在从「$nextTask」开始执行")
+                completionConfirmed -> recoveryFocus("已确认回到主页，「$failedTask」按完成记录" +
+                    (nextTask?.let { "，继续「$it」" } ?: ""))
+                nextTask != null -> recoveryFocus("已确认回到主页，跳过「$failedTask」，继续「$nextTask」")
+                else -> recoveryFocus("已确认回到主页，当前失败任务已结束")
+            }
+            recovering = false
+        }
+    }
+
+    private fun recoveryFocus(text: String, error: Boolean = false) {
+        val message = "Node.Action.Starting"
+        val escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val details = buildJsonObject {
+            put("name", "man_auto_recovery")
+            put("focus", buildJsonObject {
+                put(message, "<font color=\"${if (error) "tomato" else "DeepSkyBlue"}\">$escaped</font>")
+            })
+        }.toString()
+        notify { onEvent(message, details) }
+    }
+
+    private fun isStopRequested(): Boolean = synchronized(lifecycleLock) {
+        running && stopRequested
     }
 
     /** 返回 null 表示就绪，否则返回失败原因 */
@@ -499,8 +654,6 @@ class MaaRunner(private val agentHost: AgentHost) {
                     agentLib.MaaAgentClientDestroy(client)
                     return failAgents(started, index, "读取 agent identifier 失败")
                 }
-            agentLib.MaaAgentClientSetTimeout(client, AGENT_CONNECT_TIMEOUT_MILLIS)
-
             val session = try {
                 agentHost.launch(
                     AgentLaunchRequest(
@@ -518,10 +671,23 @@ class MaaRunner(private val agentHost: AgentHost) {
                 return failAgents(started, index, e.message.orEmpty())
             }
 
-            if (agentLib.MaaAgentClientConnect(client).toInt() == 0) {
-                session.close()
-                agentLib.MaaAgentClientDestroy(client)
-                return failAgents(started, index, "agent 连接超时：${agent.childExec}")
+            when (awaitAgentConnect(agentLib, client, session, AGENT_CONNECT_TIMEOUT_MILLIS, ::isStopRequested)) {
+                AgentConnectOutcome.CONNECTED -> Unit
+                AgentConnectOutcome.EXITED_EARLY -> {
+                    session.close()
+                    agentLib.MaaAgentClientDestroy(client)
+                    return failAgents(started, index, "agent exited before connecting: ${agent.childExec}")
+                }
+                AgentConnectOutcome.CANCELLED -> {
+                    session.close()
+                    agentLib.MaaAgentClientDestroy(client)
+                    return failAgents(started, index, "agent connect cancelled: ${agent.childExec}")
+                }
+                AgentConnectOutcome.TIMED_OUT -> {
+                    session.close()
+                    agentLib.MaaAgentClientDestroy(client)
+                    return failAgents(started, index, "agent connection timed out: ${agent.childExec}")
+                }
             }
             // 上面的超时只给连接用。留着它会卡住每次 custom 调用：识别算过 30s 就被判超时，
             // 而 agent 算完仍会回包，这个迟到的回包会被下一次同类请求当成自己的（框架不核对 req_id），
@@ -716,6 +882,7 @@ class MaaRunner(private val agentHost: AgentHost) {
         const val AGENT_SHUTDOWN_TIMEOUT_MILLIS = 5_000L
 
         const val TASKER_STOP_POLL_MILLIS = 20L
+        const val TASK_GUARD_POLL_MILLIS = 200L
 
         /** destroy 等在跑的那一轮停下并拆完 native 的上限；正常停止只要几秒，超了多半是 agent 卡死 */
         const val DESTROY_TIMEOUT_MILLIS = 15_000L
@@ -729,3 +896,58 @@ class MaaRunner(private val agentHost: AgentHost) {
         const val AUTO_PORT: Short = 0
     }
 }
+
+internal enum class AgentConnectOutcome {
+    CONNECTED,
+    EXITED_EARLY,
+    CANCELLED,
+    TIMED_OUT,
+}
+
+/**
+ * 先轮询 [MaaAgentClientLibrary.MaaAgentClientAlive] 等 ZMQ 对端连上，再进阻塞的 `Connect` 走握手
+ *
+ * 直接调 `MaaAgentClientConnect(30s)` 的话，child 启动即退（退出码 1）或用户点停止都要白等满 30 秒，
+ * 期间 `tasker` 还没建，`PostStop` 打断不了它；`Alive` 只是 0ms 的 `ZMQ_POLLOUT` 探针，不动已 bind 的端口
+ */
+internal fun awaitAgentConnect(
+    agentLib: MaaAgentClientLibrary,
+    client: Pointer,
+    session: AgentSession,
+    timeoutMillis: Long,
+    stopRequested: () -> Boolean,
+    pollMillis: Long = AGENT_CONNECT_POLL_MILLIS,
+): AgentConnectOutcome {
+    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+    while (true) {
+        if (stopRequested()) return AgentConnectOutcome.CANCELLED
+        if (agentLib.MaaAgentClientAlive(client).toInt() != 0) {
+            val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                .coerceAtLeast(MIN_HANDSHAKE_TIMEOUT_MILLIS)
+            agentLib.MaaAgentClientSetTimeout(client, remainingMs)
+            return if (agentLib.MaaAgentClientConnect(client).toInt() != 0) {
+                AgentConnectOutcome.CONNECTED
+            } else {
+                AgentConnectOutcome.TIMED_OUT
+            }
+        }
+        if (!session.isAlive()) {
+            // 兜住「最后一拍刚连上就退出」的极窄窗口；仍没连上就先等退出报告发完再返回，免得 close 截断 stderr
+            if (agentLib.MaaAgentClientAlive(client).toInt() != 0) continue
+            session.awaitExitReport()
+            return AgentConnectOutcome.EXITED_EARLY
+        }
+        val remainingNs = deadline - System.nanoTime()
+        if (remainingNs <= 0L) return AgentConnectOutcome.TIMED_OUT
+        val sleepMs = minOf(pollMillis, TimeUnit.NANOSECONDS.toMillis(remainingNs).coerceAtLeast(1L))
+        try {
+            Thread.sleep(sleepMs)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return AgentConnectOutcome.CANCELLED
+        }
+    }
+}
+
+private const val AGENT_CONNECT_POLL_MILLIS = 50L
+private const val MIN_HANDSHAKE_TIMEOUT_MILLIS = 1_000L

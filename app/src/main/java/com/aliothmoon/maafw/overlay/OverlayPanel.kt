@@ -92,6 +92,8 @@ fun OverlayPanel(
 
                     OverlayPanelTab.LOG -> RunLogPanel(
                         entries = logEntries,
+                        running = phase.isBusy,
+                        backgroundOpacity = state.logBackgroundOpacity,
                         onExport = onExportLog,
                         onClear = { onIntent(SessionIntent.ClearRunLog) },
                     )

@@ -68,6 +68,23 @@ static ANativeWindow *g_pendingWindow = nullptr;
 static bool g_pendingDetach = false;
 static bool g_pendingBlank = false;
 
+static std::atomic<int64_t> g_previewFrameIntervalNanos{1000000000LL / 30};
+
+void SetPreviewFrameRate(int framesPerSecond) {
+    switch (framesPerSecond) {
+        case 30:
+        case 60:
+        case 90:
+        case 120:
+            break;
+        default:
+            framesPerSecond = 30;
+            break;
+    }
+    g_previewFrameIntervalNanos.store(1000000000LL / framesPerSecond, std::memory_order_release);
+    g_renderCv.notify_all();
+}
+
 static GLuint LoadShader(GLenum type, const char *source) {
     GLuint shader = glCreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
@@ -298,7 +315,9 @@ static void RenderBlank() {
 }
 
 static void RenderLoop() {
+    using Clock = std::chrono::steady_clock;
     ANativeWindow *window = nullptr;
+    auto nextFrameAt = Clock::now();
 
     while (g_renderThreadRunning.load(std::memory_order_acquire)) {
         AImage *image = nullptr;
@@ -313,6 +332,14 @@ static void RenderLoop() {
                        g_pendingBlank;
             });
 
+            // Limit EGL work while keeping the newest image, including the last frame of a static screen.
+            if (!g_renderQueue.empty() && Clock::now() < nextFrameAt) {
+                g_renderCv.wait_until(lock, nextFrameAt, [] {
+                    return !g_renderThreadRunning.load(std::memory_order_acquire) ||
+                           g_pendingWindow != nullptr || g_pendingDetach || g_pendingBlank;
+                });
+            }
+
             if (!g_renderThreadRunning.load(std::memory_order_acquire)) {
                 break;
             }
@@ -324,7 +351,7 @@ static void RenderLoop() {
             blank = g_pendingBlank;
             g_pendingBlank = false;
 
-            if (!g_renderQueue.empty()) {
+            if (!g_renderQueue.empty() && Clock::now() >= nextFrameAt) {
                 image = g_renderQueue.front();
                 g_renderQueue.pop();
             }
@@ -351,6 +378,8 @@ static void RenderLoop() {
             RenderBlank();
         }
         if (image) {
+            nextFrameAt = Clock::now() + std::chrono::nanoseconds(
+                    g_previewFrameIntervalNanos.load(std::memory_order_acquire));
             AHardwareBuffer *hb = nullptr;
             if (AImage_getHardwareBuffer(image, &hb) == AMEDIA_OK && hb) {
                 RenderPreview(hb);
@@ -450,21 +479,15 @@ bool DispatchPreview(AImage *image) {
         return false;
     }
 
-    static auto lastDispatchTime = std::chrono::steady_clock::now();
-    auto now = std::chrono::steady_clock::now();
-    if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastDispatchTime).count() <
-        16) {
-        return false;
-    }
-    lastDispatchTime = now;
-
     AImage *imageToDelete = nullptr;
+    bool wakeRenderer;
     {
         std::lock_guard<std::mutex> lock(g_renderMutex);
         if (!g_hasPreview.load(std::memory_order_acquire)) {
             return false;
         }
-        if (!g_renderQueue.empty()) {
+        wakeRenderer = g_renderQueue.empty();
+        if (!wakeRenderer) {
             imageToDelete = g_renderQueue.front();
             g_renderQueue.pop();
         }
@@ -473,7 +496,9 @@ bool DispatchPreview(AImage *image) {
     if (imageToDelete) {
         AImage_delete(imageToDelete);
     }
-    g_renderCv.notify_one();
+    if (wakeRenderer) {
+        g_renderCv.notify_one();
+    }
     return true;
 }
 

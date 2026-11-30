@@ -1,5 +1,7 @@
 package com.aliothmoon.maafw.settings
 
+import com.aliothmoon.maafw.constant.PreviewFrameRates
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -18,6 +20,7 @@ import com.aliothmoon.maafw.notification.live.LiveBackend
 import com.aliothmoon.maafw.runner.ResolutionPreset
 import com.aliothmoon.maafw.runner.ResolutionPresets
 import com.aliothmoon.maafw.runner.RunDurationLimit
+import com.aliothmoon.maafw.runner.TaskExecutionLimits
 import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.theme.UiScale
 import com.aliothmoon.maafw.update.UpdateChannel
@@ -56,7 +59,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 Timber.e(it, "App settings file corrupted; resetting to defaults")
                 emptyPreferences()
             },
-            produceMigrations = { listOf(WakeUnlockTypeMigration) },
+            produceMigrations = { listOf(WakeUnlockTypeMigration, RefinedThemeMigration) },
         )
 
         /**
@@ -74,8 +77,12 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                     screenSaverEnabled to AppSettings::screenSaverEnabled,
                     closeAppAfterTask to AppSettings::closeAppAfterTask,
                     touchPreviewEnabled to AppSettings::touchPreviewEnabled,
+                    previewFrameRate to AppSettings::previewFrameRate,
+                    logBackgroundOpacity to AppSettings::logBackgroundOpacity,
                     debugMode to AppSettings::debugMode,
                     saveOnError to AppSettings::saveOnError,
+                    recoverAfterFailure to AppSettings::recoverAfterFailure,
+                    taskTimeoutMinutes to AppSettings::taskTimeoutMinutes,
                     themeStyle to AppSettings::themeStyle,
                     uiScale to AppSettings::uiScale,
                     wallpaperImageAlpha to AppSettings::wallpaperImageAlpha,
@@ -147,11 +154,23 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     private val _resolutionPreset = MutableStateFlow(ResolutionPresets.resolve(defaults.resolutionPreset))
     override val resolutionPreset: StateFlow<ResolutionPreset> = _resolutionPreset.asStateFlow()
 
+    private val _previewFrameRate = MutableStateFlow(PreviewFrameRates.parse(defaults.previewFrameRate))
+    override val previewFrameRate: StateFlow<Int> = _previewFrameRate.asStateFlow()
+
+    private val _logBackgroundOpacity = MutableStateFlow(parsePercent(defaults.logBackgroundOpacity, 94))
+    override val logBackgroundOpacity: StateFlow<Int> = _logBackgroundOpacity.asStateFlow()
+
     private val _debugMode = MutableStateFlow(defaults.debugMode.toBoolean())
     override val debugMode: StateFlow<Boolean> = _debugMode.asStateFlow()
 
     private val _saveOnError = MutableStateFlow(defaults.saveOnError.toBoolean())
     override val saveOnError: StateFlow<Boolean> = _saveOnError.asStateFlow()
+
+    private val _recoverAfterFailure = MutableStateFlow(defaults.recoverAfterFailure.toBoolean())
+    override val recoverAfterFailure: StateFlow<Boolean> = _recoverAfterFailure.asStateFlow()
+
+    private val _taskTimeoutMinutes = MutableStateFlow(TaskExecutionLimits.parse(defaults.taskTimeoutMinutes))
+    override val taskTimeoutMinutes = _taskTimeoutMinutes.asStateFlow()
 
     private val _themeStyle = MutableStateFlow(parseThemeStyle(defaults.themeStyle))
     override val themeStyle: StateFlow<ThemeStyle> = _themeStyle.asStateFlow()
@@ -212,8 +231,12 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _closeAppAfterTask.value = s.closeAppAfterTask.toBoolean()
                 _touchPreviewEnabled.value = s.touchPreviewEnabled.toBoolean()
                 _resolutionPreset.value = ResolutionPresets.resolve(s.resolutionPreset)
+                _previewFrameRate.value = PreviewFrameRates.parse(s.previewFrameRate)
+                _logBackgroundOpacity.value = parsePercent(s.logBackgroundOpacity, 94)
                 _debugMode.value = s.debugMode.toBoolean()
                 _saveOnError.value = s.saveOnError.toBoolean()
+                _recoverAfterFailure.value = s.recoverAfterFailure.toBooleanStrictOrNull() ?: true
+                _taskTimeoutMinutes.value = TaskExecutionLimits.parse(s.taskTimeoutMinutes)
                 _themeStyle.value = parseThemeStyle(s.themeStyle)
                 _uiScale.value = UiScale.parse(s.uiScale)
                 _wallpaper.value = parseWallpaper(s)
@@ -276,12 +299,28 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
         context.dataStore.edit { it[resolutionPreset] = preset.id }
     }
 
+    override suspend fun setPreviewFrameRate(framesPerSecond: Int): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[previewFrameRate] = PreviewFrameRates.normalize(framesPerSecond).toString() }
+    }
+
+    override suspend fun setLogBackgroundOpacity(percent: Int): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[logBackgroundOpacity] = percent.coerceIn(0, 100).toString() }
+    }
+
     override suspend fun setDebugMode(enabled: Boolean): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[debugMode] = enabled.toString() }
     }
 
     override suspend fun setSaveOnError(enabled: Boolean): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[saveOnError] = enabled.toString() }
+    }
+
+    override suspend fun setRecoverAfterFailure(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[recoverAfterFailure] = enabled.toString() }
+    }
+
+    override suspend fun setTaskTimeoutMinutes(minutes: Int): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[taskTimeoutMinutes] = TaskExecutionLimits.normalize(minutes).toString() }
     }
 
     override suspend fun setThemeStyle(style: ThemeStyle): Unit = with(AppSettingsSchema) {
@@ -414,7 +453,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
         runCatching { OverlayControlMode.valueOf(raw) }.getOrDefault(OverlayControlMode.FLOAT_BALL)
 
     private fun parseThemeStyle(raw: String): ThemeStyle =
-        runCatching { ThemeStyle.valueOf(raw) }.getOrDefault(ThemeStyle.DEFAULT)
+        runCatching { ThemeStyle.valueOf(raw) }.getOrDefault(ThemeStyle.REFINED)
 
     private fun parseLiveBackend(raw: String): LiveBackend? =
         raw.takeIf(String::isNotEmpty)?.let { runCatching { LiveBackend.valueOf(it) }.getOrNull() }

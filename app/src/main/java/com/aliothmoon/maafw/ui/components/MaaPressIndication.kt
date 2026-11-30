@@ -38,9 +38,9 @@ class MaaPressIndication(private val shape: Shape = RectangleShape) : Indication
 }
 
 /** M3 按下态的状态层不透明度 */
-private const val PressedAlpha = 0.10f
-private val PressIn = tween<Float>(durationMillis = 80)
-private val PressOut = tween<Float>(durationMillis = 150)
+private const val PressedAlpha = 0.07f
+private val PressIn = tween<Float>(durationMillis = 65)
+private val PressOut = tween<Float>(durationMillis = 120)
 
 private class MaaPressIndicationNode(
     private val interactionSource: InteractionSource,

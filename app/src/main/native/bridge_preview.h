@@ -6,6 +6,7 @@
 #include <media/NdkImage.h>
 
 void SetPreviewSurface(JNIEnv *env, jobject jSurface);
+void SetPreviewFrameRate(int framesPerSecond);
 void ShutdownPreview(JNIEnv *env);
 bool IsPreviewEnabled();
 bool DispatchPreview(AImage *image);

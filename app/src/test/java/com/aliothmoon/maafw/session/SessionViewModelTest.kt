@@ -1,5 +1,10 @@
 package com.aliothmoon.maafw.session
 
+import com.aliothmoon.maafw.automation.KeepAwakeUiState
+import com.aliothmoon.maafw.automation.KeepAwakeManager
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+
 import com.aliothmoon.maafw.MaaDispatchers
 import com.aliothmoon.maafw.config.InMemoryUserConfigurationStore
 import com.aliothmoon.maafw.constant.AppFiles
@@ -61,6 +66,7 @@ import com.aliothmoon.maafw.runner.StubRunnerScenario
 import com.aliothmoon.maafw.runner.isBusy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -87,6 +93,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.aliothmoon.maafw.runner.RunResumePoint
 
 /** 不带任何条目的 PI 包；解包走完整条路径但一个文件都不落 */
 private object EmptyPiPackage : PiPackage {
@@ -197,6 +204,7 @@ class SessionViewModelTest {
         preview: RecordingPreviewPort = RecordingPreviewPort(),
         welcomeResolver: WelcomeResolver = WelcomeResolver { null },
         hazards: DisplayHazards = DisplayHazards(),
+        keepAwake: KeepAwakeManager? = null,
     ): Triple<SessionViewModel, InMemoryUserConfigurationStore, StubRunnerPort> {
         val focusDispatcher = focusDispatcherFor(runner)
         val vm = SessionViewModel(
@@ -220,6 +228,7 @@ class SessionViewModelTest {
             ),
             piInstall = emptyPiInstall(),
             welcomeResolver = welcomeResolver,
+            keepAwake = keepAwake,
         )
         return Triple(vm, store, runner)
     }
@@ -286,6 +295,84 @@ class SessionViewModelTest {
         runnerPort = runner,
         scope = backgroundScope,
     )
+
+    @Test
+    fun `game audio reflects saved system state and survives a task run`() = runTest(mainDispatcher) {
+        val service = FakePrivilegedService().apply { currentGameAudioMuteState = 1 }
+        val (vm, _, _) = createVm(servicePort = FakePrivilegedServicePort(service))
+        advanceUntilIdle()
+        assertEquals(true, vm.uiState.value.gameMuted)
+        vm.onIntent(SessionIntent.Start())
+        advanceUntilIdle()
+        assertEquals(true, vm.uiState.value.gameMuted)
+        assertTrue(service.gameAudioChanges.isEmpty())
+        vm.onIntent(SessionIntent.SetGameMuted(false))
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.gameMuted)
+        assertEquals(listOf(false), service.gameAudioChanges)
+        assertFalse(vm.uiState.value.gameAudioChanging)
+    }
+
+    @Test
+    fun `failed audio change keeps the actual state and reports failure`() = runTest(mainDispatcher) {
+        val service = FakePrivilegedService().apply { gameAudioChangeResult = false }
+        val (vm, _, _) = createVm(servicePort = FakePrivilegedServicePort(service))
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch(mainDispatcher) { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        vm.onIntent(SessionIntent.SetGameMuted(true))
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.gameMuted)
+        assertFalse(vm.uiState.value.gameAudioChanging)
+        assertTrue(effects.any {
+            it is SessionEffect.ShowMessage && it.message.isResource(R.string.game_audio_change_failed)
+        })
+    }
+
+    @Test
+    fun `game audio state is cleared on disconnect and refreshed on reconnect`() = runTest(mainDispatcher) {
+        val service = FakePrivilegedService().apply { currentGameAudioMuteState = 1 }
+        val port = FakePrivilegedServicePort(service)
+        val (vm, _, _) = createVm(servicePort = port)
+        advanceUntilIdle()
+        assertEquals(true, vm.uiState.value.gameMuted)
+        port.service = null
+        port.emit(PrivilegedServiceState.Disconnected)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.gameMuted)
+        service.currentGameAudioMuteState = 0
+        port.service = service
+        port.emit(PrivilegedServiceState.Connected)
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.gameMuted)
+    }
+
+    @Test
+    fun `unavailable audio state never displays as muted`() = runTest(mainDispatcher) {
+        val service = FakePrivilegedService().apply { currentGameAudioMuteState = -1 }
+        val (vm, _, _) = createVm(servicePort = FakePrivilegedServicePort(service))
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.gameMuted)
+    }
+
+    @Test
+    fun `keep awake stays available independently of the task service`() = runTest(mainDispatcher) {
+        val keepAwake = mockk<KeepAwakeManager>(relaxed = true)
+        val state = MutableStateFlow(KeepAwakeUiState())
+        every { keepAwake.state } returns state
+        val (vm, _, _) = createVm(keepAwake = keepAwake)
+        advanceUntilIdle()
+        vm.onIntent(SessionIntent.SetKeepAwake(true))
+        advanceUntilIdle()
+        verify(exactly = 1) { keepAwake.setEnabled(true) }
+        state.value = KeepAwakeUiState(enabled = true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.keepAwake.enabled)
+        assertTrue(!vm.uiState.value.configurationLocked)
+        vm.onIntent(SessionIntent.SetKeepAwake(false))
+        advanceUntilIdle()
+        verify(exactly = 1) { keepAwake.setEnabled(false) }
+    }
 
     @Test
     fun `preview touch carries the contact through to the port`() = runTest(mainDispatcher) {
@@ -531,6 +618,52 @@ class SessionViewModelTest {
         assertEquals(2, store.current.configurations.size)
         assertEquals("新配置", store.current.configurations.last().name)
         assertEquals(store.current.configurations.last().id, store.current.activeConfigurationId)
+    }
+
+    @Test
+    fun `frame rate can be changed while idle`() = runTest(mainDispatcher) {
+        val settings = FakeAppSettingsGateway()
+        val (vm, _, _) = createVm(settings = settings)
+
+        vm.onIntent(SessionIntent.SetPreviewFrameRate(90))
+        advanceUntilIdle()
+
+        assertEquals(90, settings.previewFrameRate.value)
+    }
+
+    @Test
+    fun `log background preference can change during a run`() = runTest(mainDispatcher) {
+        val settings = FakeAppSettingsGateway()
+        val runner = StubRunnerPort(
+            scope = backgroundScope,
+            scenario = StubRunnerScenario(prepareDelayMillis = 60_000, taskDelayMillis = 60_000),
+        )
+        val (vm, _, _) = createVm(runner = runner, settings = settings)
+        vm.onIntent(SessionIntent.Start())
+        advanceUntilIdle()
+        assertTrue(runner.state.value.phase.isBusy)
+        vm.onIntent(SessionIntent.SetLogBackgroundOpacity(75))
+        advanceUntilIdle()
+        assertEquals(75, settings.logBackgroundOpacity.value)
+        assertTrue(runner.state.value.phase.isBusy)
+    }
+
+    @Test
+    fun `busy runner rejects frame rate changes`() = runTest(mainDispatcher) {
+        val settings = FakeAppSettingsGateway()
+        val runner = StubRunnerPort(
+            scope = backgroundScope,
+            scenario = StubRunnerScenario(prepareDelayMillis = 60_000, taskDelayMillis = 60_000),
+        )
+        val (vm, _, _) = createVm(runner = runner, settings = settings)
+        vm.onIntent(SessionIntent.Start())
+        advanceUntilIdle()
+        assertTrue(runner.state.value.phase.isBusy)
+
+        vm.onIntent(SessionIntent.SetPreviewFrameRate(120))
+        advanceUntilIdle()
+
+        assertEquals(30, settings.previewFrameRate.value)
     }
 
     @Test
@@ -939,4 +1072,118 @@ class SessionViewModelTest {
         assertFalse(vm.uiState.value.canStart)
         assertTrue(vm.uiState.value.activeConfiguration == null)
     }
+
+    @Test
+    fun `stop then resume skips completed instances and preserves restart through confirmation`() = runTest(mainDispatcher) {
+        val runner = StubRunnerPort(backgroundScope, StubRunnerScenario(prepareDelayMillis = 0, taskDelayMillis = 1000))
+        val store = readyStore(tasks = listOf(
+            ConfiguredTask("启动游戏", instanceId = "first"),
+            ConfiguredTask("启动游戏", instanceId = "second"),
+            ConfiguredTask("启动游戏", instanceId = "third"),
+        ))
+        val (vm, _, _) = createVm(store = store, runner = runner, hazards = DisplayHazards(smartResolution = true))
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.collect { effects += it } }
+        vm.onIntent(SessionIntent.Start(TaskSurface.Overlay))
+        testScheduler.runCurrent()
+        advanceTimeBy(1050)
+        testScheduler.runCurrent()
+        assertEquals("second", runner.state.value.resumePoint?.taskInstanceId)
+        vm.onIntent(SessionIntent.Stop)
+        testScheduler.runCurrent()
+        advanceTimeBy(1000)
+        testScheduler.runCurrent()
+        val point = vm.uiState.value.resumableTask!!
+        assertEquals("second", point.taskInstanceId)
+        vm.onIntent(SessionIntent.Start(startFromTask = point))
+        testScheduler.runCurrent()
+        val confirm = effects.filterIsInstance<SessionEffect.ConfirmStart>().single()
+        assertEquals(point, confirm.startFromTask)
+        vm.onIntent(SessionIntent.Start(acknowledged = confirm.acknowledged, startFromTask = confirm.startFromTask))
+        testScheduler.runCurrent()
+        assertEquals(2, runner.state.value.activeExecution?.totalTaskCount)
+        assertEquals("second", runner.state.value.resumePoint?.taskInstanceId)
+        advanceTimeBy(2500)
+        testScheduler.runCurrent()
+        assertEquals(RunnerPhase.Idle, runner.state.value.phase)
+        assertEquals(null, vm.uiState.value.resumableTask)
+        assertEquals(3, store.data.first().configurations.single().tasks.size)
+    }
+
+
+    @Test
+    fun `automatic recovery preference updates the task page state`() = runTest(mainDispatcher) {
+        val settings = FakeAppSettingsGateway()
+        val (vm, _, _) = createVm(settings = settings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        testScheduler.runCurrent()
+        assertTrue(vm.uiState.value.recoverAfterFailure)
+        vm.onIntent(SessionIntent.SetRecoverAfterFailure(false))
+        testScheduler.runCurrent()
+        assertFalse(settings.recoverAfterFailure.value)
+        assertFalse(vm.uiState.value.recoverAfterFailure)
+    }
+
+    @Test
+    fun `task timeout selection updates the task page state`() = runTest(mainDispatcher) {
+        val settings = FakeAppSettingsGateway()
+        val (vm, _, _) = createVm(settings = settings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        testScheduler.runCurrent()
+        vm.onIntent(SessionIntent.SetTaskTimeoutMinutes(60))
+        testScheduler.runCurrent()
+        assertEquals(60, settings.taskTimeoutMinutes.value)
+        assertEquals(60, vm.uiState.value.taskTimeoutMinutes)
+    }
+
+    @Test
+    fun `a task can be selected for starting before any previous run or checkpoint exists`() = runTest(mainDispatcher) {
+        val runner = StubRunnerPort(backgroundScope, StubRunnerScenario(prepareDelayMillis = 0, taskDelayMillis = 1000))
+        val store = readyStore(tasks = listOf(
+            ConfiguredTask("启动游戏", instanceId = "first"),
+            ConfiguredTask("启动游戏", instanceId = "second"),
+            ConfiguredTask("启动游戏", instanceId = "third"),
+        ))
+        val (vm, _, _) = createVm(store = store, runner = runner, hazards = DisplayHazards(smartResolution = true))
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.collect { effects += it } }
+        testScheduler.runCurrent()
+        assertNull(runner.state.value.resumePoint)
+        val point = RunResumePoint(RunConfigurationId("c1"), "second", "启动游戏", "第二项")
+        vm.onIntent(SessionIntent.Start(startFromTask = point))
+        testScheduler.runCurrent()
+        val confirmation = effects.filterIsInstance<SessionEffect.ConfirmStart>().single()
+        assertEquals(point, confirmation.startFromTask)
+        vm.onIntent(SessionIntent.Start(acknowledged = confirmation.acknowledged, startFromTask = point))
+        testScheduler.runCurrent()
+        assertEquals(2, runner.state.value.activeExecution?.totalTaskCount)
+        assertEquals("second", runner.state.value.resumePoint?.taskInstanceId)
+        advanceTimeBy(2500)
+        testScheduler.runCurrent()
+        assertEquals(2, runner.state.value.latestResult?.taskResults?.size)
+        assertEquals(3, store.data.first().configurations.single().tasks.size)
+    }
+
+    @Test
+    fun `selected start rejects disabled missing and inactive task instances`() = runTest(mainDispatcher) {
+        val runner = StubRunnerPort(backgroundScope)
+        val store = readyStore(tasks = listOf(ConfiguredTask("启动游戏", enabled = false, instanceId = "disabled")))
+        val (vm, _, _) = createVm(store = store, runner = runner)
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.collect { effects += it } }
+        for (point in listOf(
+            RunResumePoint(RunConfigurationId("c1"), "disabled", "启动游戏", "停用"),
+            RunResumePoint(RunConfigurationId("c1"), "missing", "启动游戏", "删除"),
+            RunResumePoint(RunConfigurationId("other"), "disabled", "启动游戏", "其他配置"),
+        )) {
+            vm.onIntent(SessionIntent.Start(startFromTask = point))
+            testScheduler.runCurrent()
+        }
+        assertEquals(3, effects.filterIsInstance<SessionEffect.ShowMessage>().size)
+        assertEquals(RunnerPhase.Idle, runner.state.value.phase)
+        assertNull(runner.state.value.activeExecution)
+    }
+
 }

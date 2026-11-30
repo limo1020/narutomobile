@@ -320,4 +320,63 @@ class RunPlanBuilderTest {
         assertEquals(listOf("启动游戏", "仅本地"), local.tasks.map { it.taskName })
         assertTrue(local.tasks.none { cloudPatch in it.pipelineOverrides })
     }
+
+    @Test
+    fun `resume starts at the exact duplicate task instance without changing selection`() {
+        val config = configWith(
+            ConfiguredTask("启动游戏", instanceId = "first"),
+            ConfiguredTask("启动游戏", instanceId = "second"),
+            ConfiguredTask("启动游戏", instanceId = "third"),
+        )
+        val resumed = RunPlanBuilder.build(definition, config, startFromTaskInstanceId = "second") as RunPlanResult.Success
+        assertEquals(listOf("second", "third"), resumed.plan.tasks.map { it.instanceId })
+        assertTrue(resumed.plan.prepareGameBeforeStart)
+        assertEquals(3, config.configurations.single().tasks.size)
+        val full = RunPlanBuilder.build(definition, config) as RunPlanResult.Success
+        assertEquals(listOf("first", "second", "third"), full.plan.tasks.map { it.instanceId })
+        assertTrue(!full.plan.prepareGameBeforeStart && full.plan.startPreparation == null)
+    }
+
+    @Test
+    fun `resume rejects a removed or disabled instance`() {
+        val config = configWith(ConfiguredTask("启动游戏", enabled = false, instanceId = "disabled"))
+        assertEquals(RunPlanResult.StartTaskUnavailable, RunPlanBuilder.build(definition, config, startFromTaskInstanceId = "missing"))
+        assertEquals(RunPlanResult.StartTaskUnavailable, RunPlanBuilder.build(definition, config, startFromTaskInstanceId = "disabled"))
+    }
+
+    @Test
+    fun `tasks before the restart point are omitted from compilation and skipped messages`() {
+        val config = configWith(
+            ConfiguredTask("已删除的任务", instanceId = "old"),
+            ConfiguredTask("启动游戏", instanceId = "current"),
+        )
+        val result = RunPlanBuilder.build(definition, config, startFromTaskInstanceId = "current") as RunPlanResult.Success
+        assertEquals(listOf("current"), result.plan.tasks.map { it.instanceId })
+        assertTrue(result.plan.skippedTasks.isEmpty())
+    }
+
+    @Test
+    fun `partial runs compile saved startup options separately without enabling or replaying earlier tasks`() {
+        val startup = definition.task("常规作战")!!.copy(
+            name = "火影启动", entry = "start_up",
+            controllers = listOf(definition.controllers.first().name),
+        )
+        val project = definition.copy(tasks = definition.tasks + startup)
+        val saved = customStageTask().copy(taskName = startup.name, enabled = false, instanceId = "setup")
+        val config = configWith(saved,
+            ConfiguredTask("启动游戏", instanceId = "first"),
+            ConfiguredTask("启动游戏", instanceId = "second"),
+            ConfiguredTask("启动游戏", instanceId = "third"))
+        val result = (RunPlanBuilder.build(project, config, startFromTaskInstanceId = "second") as RunPlanResult.Success).plan
+        val expected = (RunPlanBuilder.build(project, configWith(saved.copy(enabled = true))) as RunPlanResult.Success).plan.tasks.single()
+        val prepared = result.startPreparation!!
+        assertEquals("start_up", prepared.entry)
+        assertEquals(expected.pipelineOverrides, prepared.pipelineOverrides.dropLast(1))
+        assertEquals("back_main_screen_and_stop", prepared.pipelineOverrides.last()["start_naruto"]!!.jsonObject["on_error"]!!.jsonPrimitive.content)
+        assertEquals(listOf("second", "third"), result.tasks.map { it.instanceId })
+        assertTrue(!config.configurations.single().tasks.first().enabled)
+        assertEquals(4, config.configurations.single().tasks.size)
+    }
+
+
 }

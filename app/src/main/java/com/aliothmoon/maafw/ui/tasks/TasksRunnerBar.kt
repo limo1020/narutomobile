@@ -5,11 +5,14 @@ import com.aliothmoon.maafw.ui.settings.search.SettingSearchTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,7 +29,9 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.R
@@ -54,7 +60,10 @@ import com.aliothmoon.maafw.ui.components.MaaButton
 import com.aliothmoon.maafw.ui.components.MaaOutlinedButton
 import com.aliothmoon.maafw.ui.components.MaaSemanticOutlinedButton
 import com.aliothmoon.maafw.theme.MaaTheme
+import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.ui.components.MaaCheckbox
+import com.aliothmoon.maafw.ui.components.MaaSingleChoiceFlow
+import com.aliothmoon.maafw.runner.TaskExecutionLimits
 
 /**
  * 底部启停条
@@ -71,66 +80,103 @@ internal fun RunnerToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val phase = state.runner.phase
-    Row(
+    Column(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
     ) {
-        val toggleModifier = Modifier.weight(1f)
-        if (phase.isBusy) {
-            // 停止是破坏性动作，语义色取 error；对齐 HomeScreen 服务开关那套描边配比
-            MaaSemanticOutlinedButton(
-                onClick = { onIntent(SessionIntent.Stop) },
-                semantic = MaterialTheme.colorScheme.error,
-                enabled = phase != RunnerPhase.Stopping,
-                modifier = toggleModifier,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+        ) {
+            val toggleModifier = Modifier.weight(1f).heightIn(min = 50.dp)
+            if (phase.isBusy) {
+                // 停止是破坏性动作，语义色取 error；对齐 HomeScreen 服务开关那套描边配比
+                MaaSemanticOutlinedButton(
+                    onClick = { onIntent(SessionIntent.Stop) },
+                    semantic = MaterialTheme.colorScheme.primary,
+                    filled = MaaTheme.themeStyle == ThemeStyle.REFINED,
+                    enabled = phase != RunnerPhase.Stopping,
+                    modifier = toggleModifier,
+                ) {
+                    if (phase == RunnerPhase.Preparing || phase == RunnerPhase.Stopping) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = if (MaaTheme.themeStyle == ThemeStyle.REFINED)
+                                MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        )
+                        Box(Modifier.size(MaaDesignTokens.Spacing.sm))
+                    }
+                    Text(
+                        stringResource(
+                            when (phase) {
+                                RunnerPhase.Preparing -> R.string.runner_preparing_stop
+                                RunnerPhase.Stopping -> R.string.runner_stopping
+                                else -> R.string.runner_stop
+                            },
+                        ),
+                    )
+                }
+            } else {
+                // 前台模式灰显但仍可点：点了走 Start，由 SessionViewModel 拦下并给提示
+                val foregroundBlocked = state.runMode == RunMode.FOREGROUND
+                MaaButton(
+                    onClick = { onIntent(SessionIntent.Start()) },
+                    enabled = state.canStart,
+                    colors = if (foregroundBlocked) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                    modifier = toggleModifier,
+                ) {
+                    Text(stringResource(R.string.runner_start))
+                }
+            }
+            // 展开时描边与文字一起转 primary，让按钮自己表示面板的开合
+            val accent = if (quickOptionsOpen) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            MaaOutlinedButton(
+                onClick = onToggleQuickOptions,
+                modifier = Modifier.heightIn(min = 50.dp),
+                contentPadding = PaddingValues(horizontal = MaaDesignTokens.Spacing.md),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                border = BorderStroke(
+                    MaaDesignTokens.Border.selected,
+                    if (quickOptionsOpen) accent else MaterialTheme.colorScheme.outline,
+                ),
             ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = null,
+                    modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
+                )
+                Box(Modifier.size(MaaDesignTokens.Spacing.xs))
+                Text(text = stringResource(R.string.runner_quick_options), maxLines = 1)
+            }
+        }
+        state.resumableTask?.takeUnless { phase.isBusy }?.let { point ->
+            MaaOutlinedButton(
+                onClick = { onIntent(SessionIntent.Start(startFromTask = point)) },
+                enabled = state.canStart,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.runner_resume_current))
                 Text(
-                    stringResource(
-                        if (phase == RunnerPhase.Stopping) R.string.runner_stopping else R.string.runner_stop,
-                    ),
+                    point.label,
+                    modifier = Modifier.weight(1f).padding(start = MaaDesignTokens.Spacing.md),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        } else {
-            // 前台模式灰显但仍可点：点了走 Start，由 SessionViewModel 拦下并给提示
-            val foregroundBlocked = state.runMode == RunMode.FOREGROUND
-            MaaButton(
-                onClick = { onIntent(SessionIntent.Start()) },
-                enabled = state.canStart,
-                colors = if (foregroundBlocked) {
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    )
-                } else {
-                    ButtonDefaults.buttonColors()
-                },
-                modifier = toggleModifier,
-            ) {
-                Text(stringResource(R.string.runner_start))
-            }
-        }
-        // 展开时描边与文字一起转 primary，让按钮自己表示面板的开合
-        val accent = if (quickOptionsOpen) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
-        MaaOutlinedButton(
-            onClick = onToggleQuickOptions,
-            contentPadding = PaddingValues(horizontal = MaaDesignTokens.Spacing.md),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
-            border = BorderStroke(
-                MaaDesignTokens.Border.selected,
-                if (quickOptionsOpen) accent else MaterialTheme.colorScheme.outline,
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.MoreVert,
-                contentDescription = null,
-                modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
-            )
-            Box(Modifier.size(MaaDesignTokens.Spacing.xs))
-            Text(text = stringResource(R.string.runner_quick_options), maxLines = 1)
         }
     }
 }
@@ -164,7 +210,8 @@ internal fun TasksQuickOptionsPanel(
                 .padding(
                     start = MaaDesignTokens.Spacing.lg,
                     end = MaaDesignTokens.Spacing.lg,
-                    bottom = PanelBottomInset,
+                    bottom = PanelBottomInset + if (state.resumableTask != null && !state.runner.phase.isBusy)
+                        48.dp + MaaDesignTokens.Spacing.sm else 0.dp,
                 )
                 // 吞掉卡片上的点击，否则会穿到下面的 scrim 上把自己关掉
                 .clickable(interactionSource = cardInteraction, indication = null, onClick = {}),
@@ -174,7 +221,7 @@ internal fun TasksQuickOptionsPanel(
             shadowElevation = MaaTheme.style.cardElevation,
         ) {
             Column(
-                modifier = Modifier.padding(MaaDesignTokens.Spacing.md),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(MaaDesignTokens.Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
             ) {
                 GroupLabel(stringResource(R.string.quick_actions_title))
@@ -250,6 +297,13 @@ internal fun TasksQuickOptionsPanel(
                 }
 
                 GroupLabel(stringResource(R.string.quick_settings_title))
+                SettingToggleRow(
+                    icon = Icons.Outlined.VolumeOff,
+                    label = stringResource(R.string.game_audio_mute),
+                    checked = state.gameMuted == true,
+                    enabled = state.privilegedServiceConnected && state.gameMuted != null && !state.gameAudioChanging,
+                    onCheckedChange = { onIntent(SessionIntent.SetGameMuted(it)) },
+                )
                 if (state.runMode == RunMode.BACKGROUND) {
                     SettingSearchTarget(SettingAnchors.SCREEN_SAVER) {
                         SettingToggleRow(
@@ -276,6 +330,43 @@ internal fun TasksQuickOptionsPanel(
                         onCheckedChange = { onIntent(SessionIntent.SetTouchPreviewEnabled(it)) },
                     )
                 }
+                SettingSearchTarget(SettingAnchors.RECOVER_AFTER_FAILURE) {
+                    Column {
+                        SettingToggleRow(
+                            icon = Icons.Outlined.Refresh,
+                            label = stringResource(R.string.quick_setting_recover_after_failure),
+                            checked = state.recoverAfterFailure,
+                            enabled = !state.configurationLocked,
+                            onCheckedChange = { onIntent(SessionIntent.SetRecoverAfterFailure(it)) },
+                        )
+                        Text(
+                            text = stringResource(if (state.recoverAfterFailure)
+                                R.string.quick_setting_recover_after_failure_on
+                            else R.string.quick_setting_recover_after_failure_off),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = MaaDesignTokens.IconSize.sm + MaaDesignTokens.Spacing.md),
+                        )
+                    }
+                }
+                SettingSearchTarget(SettingAnchors.TASK_TIMEOUT) {
+                    Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.xs)) {
+                        Text(stringResource(R.string.quick_setting_task_timeout), style = MaterialTheme.typography.labelLarge)
+                        MaaSingleChoiceFlow(
+                            options = (TaskExecutionLimits.presets + state.taskTimeoutMinutes).distinct().sorted().map {
+                                it to stringResource(R.string.quick_task_timeout_value, it)
+                            },
+                            selected = state.taskTimeoutMinutes,
+                            enabled = !state.configurationLocked,
+                            onSelect = { onIntent(SessionIntent.SetTaskTimeoutMinutes(it)) },
+                        )
+                        Text(
+                            stringResource(R.string.quick_task_timeout_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -292,7 +383,7 @@ private fun GroupLabel(text: String) {
 }
 
 /** 面板离底的距离：让开下面那条启停条，否则会盖住自己的入口 */
-private val PanelBottomInset = 56.dp
+private val PanelBottomInset = 72.dp
 
 /** 动作块高度；比一行文字略高，两块并排时才不显得挤 */
 private val ActionTileHeight = 36.dp
@@ -355,11 +446,12 @@ private fun SettingToggleRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = MaaDesignTokens.Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
@@ -378,6 +470,7 @@ private fun SettingToggleRow(
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
             MaaCheckbox(
                 checked = checked,
+                enabled = enabled,
                 onCheckedChange = onCheckedChange,
                 modifier = Modifier.size(CompactCheckboxSize),
             )

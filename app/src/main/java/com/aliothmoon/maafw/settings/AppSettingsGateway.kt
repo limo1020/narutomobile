@@ -36,12 +36,24 @@ interface AppSettingsGateway {
     val resolutionPreset: StateFlow<ResolutionPreset>
     suspend fun setResolutionPreset(preset: ResolutionPreset)
 
+    val previewFrameRate: StateFlow<Int>
+    suspend fun setPreviewFrameRate(framesPerSecond: Int)
+
+    val logBackgroundOpacity: StateFlow<Int>
+    suspend fun setLogBackgroundOpacity(percent: Int)
+
     val debugMode: StateFlow<Boolean>
     suspend fun setDebugMode(enabled: Boolean)
 
     /** 节点出错时存现场图；每轮 setup 后现读传给特权进程 */
     val saveOnError: StateFlow<Boolean>
     suspend fun setSaveOnError(enabled: Boolean)
+
+    val recoverAfterFailure: StateFlow<Boolean>
+    suspend fun setRecoverAfterFailure(enabled: Boolean)
+
+    val taskTimeoutMinutes: StateFlow<Int>
+    suspend fun setTaskTimeoutMinutes(minutes: Int)
 
     val themeStyle: StateFlow<ThemeStyle>
     suspend fun setThemeStyle(style: ThemeStyle)

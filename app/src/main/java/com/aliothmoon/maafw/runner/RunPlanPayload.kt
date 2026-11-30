@@ -33,6 +33,11 @@ data class RunPlanPayload(
      * 特权进程侧还会补 `PI_CLIENT_MAAFW_VERSION`
      */
     val piEnv: Map<String, String> = emptyMap(),
+    /** Failed tasks return to the game homepage before later tasks are allowed to run. */
+    val recoverAfterFailure: Boolean = true,
+    val taskTimeoutMinutes: Int = TaskExecutionLimits.DEFAULT_MINUTES,
+    val prepareGameBeforeStart: Boolean = false,
+    val startPreparation: RuntimeTaskPayload? = null,
 )
 
 @Serializable

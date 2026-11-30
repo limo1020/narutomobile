@@ -26,6 +26,14 @@ open class FakePrivilegedService : RemoteService {
     var lockAndSleepResult: Int = WakeUnlockResult.OK
     var screenOn: Boolean = true
     var currentGameFps: Float = -1f
+    var requestedPreviewFrameRate: Int? = null
+        private set
+    var previewFrameRateAtDisplayStart: Int? = null
+        private set
+
+    override fun setPreviewFrameRate(framesPerSecond: Int) {
+        requestedPreviewFrameRate = framesPerSecond
+    }
 
     var unlockCalls: MutableList<String> = mutableListOf()
         private set
@@ -71,6 +79,18 @@ open class FakePrivilegedService : RemoteService {
 
     override fun getGameFps(): Float = currentGameFps
 
+    var currentGameAudioMuteState: Int = 0
+    var gameAudioChangeResult: Boolean = true
+    val gameAudioChanges = mutableListOf<Boolean>()
+
+    override fun getGameAudioMuteState(): Int = currentGameAudioMuteState
+
+    override fun setGameAudioMuted(muted: Boolean): Boolean {
+        gameAudioChanges += muted
+        if (gameAudioChangeResult) currentGameAudioMuteState = if (muted) 1 else 0
+        return gameAudioChangeResult
+    }
+
     var smartResolution: Boolean = false
 
     override fun isSmartResolutionEnabled(): Boolean = smartResolution
@@ -113,7 +133,10 @@ open class FakePrivilegedService : RemoteService {
     override fun setVirtualDisplayResolution(width: Int, height: Int, dpi: Int) {
         lastVirtualDisplayResolution = Triple(width, height, dpi)
     }
-    override fun startVirtualDisplay(): Int = 1
+    override fun startVirtualDisplay(): Int {
+        previewFrameRateAtDisplayStart = requestedPreviewFrameRate
+        return 1
+    }
     override fun stopVirtualDisplay() = Unit
     override fun isAppOnVirtualDisplay(packageName: String?): Boolean = true
     override fun moveAppToVirtualDisplay(packageName: String?): Boolean = true

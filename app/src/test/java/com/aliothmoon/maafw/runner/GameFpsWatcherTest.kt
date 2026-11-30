@@ -62,7 +62,24 @@ class GameFpsWatcherTest {
         repeat(5) { watcher.pollOnce(EXECUTION_ID, advisor) }
 
         assertEquals(1, journal.notes.size)
-        assertEquals(RunNote.Error, journal.notes.single().first)
+        assertEquals(RunNote.Warning, journal.notes.single().first)
+    }
+
+    @Test
+    fun `watcher uses the selected target for each new run`() = runTest {
+        val journal = RecordingJournal()
+        var target = 30
+        val watcher = GameFpsWatcher(object : GameFpsReader {
+            override suspend fun readGameFps(): Float = 29f
+        }, journal, backgroundScope, targetFrameRate = { target })
+        watcher.start(EXECUTION_ID)
+        advanceTimeBy(31_000)
+        assertEquals(0, journal.notes.size)
+        target = 60
+        watcher.start("e2")
+        advanceTimeBy(16_000)
+        watcher.stop()
+        assertEquals(1, journal.notes.size)
     }
 
     @Test

@@ -6,6 +6,14 @@ import com.aliothmoon.maafw.ui.settings.search.pendingSearchLocation
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import android.graphics.Rect
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +52,7 @@ import com.aliothmoon.maafw.runner.isBusy
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
+import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.theme.MaaMotion
 import com.aliothmoon.maafw.ui.components.MaaOutlinedButton
 import com.aliothmoon.maafw.ui.pip.LocalIsInPip
@@ -121,7 +130,7 @@ fun TasksScreen(
 }
 
 @Composable
-private fun TasksContent(
+internal fun TasksContent(
     state: SessionUiState,
     previewSurfaceReady: Boolean,
     previewContent: (@Composable () -> Unit)?,
@@ -199,7 +208,7 @@ private fun TasksContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = MaaDesignTokens.Spacing.lg),
+                    .padding(horizontal = MaaTheme.style.pagePadding),
             ) {
                 Column(
                     modifier = Modifier
@@ -207,19 +216,36 @@ private fun TasksContent(
                         .padding(top = MaaDesignTokens.Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
                 ) {
-                    LivePreview(
-                        resolution = state.previewResolution,
-                        surfaceReady = previewSurfaceReady,
-                        running = state.runner.phase.isBusy,
-                        watchdogState = state.watchdogState,
-                        content = previewContent.takeUnless { pipActive },
-                        onEnterFullscreen = onEnterFullscreen,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(3f),
-                        // 小窗里这张卡缩成了巴掌大，别拿它的坐标覆盖 sourceRectHint
-                        onBoundsChanged = { if (!pipActive) previewBounds.value = it },
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = previewContent != null, onClick = onEnterFullscreen),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        CompositionLocalProvider(LocalPreviewCompact provides true) {
+                            LivePreview(
+                                resolution = state.previewResolution,
+                                surfaceReady = previewSurfaceReady,
+                                running = state.runner.phase.isBusy,
+                                watchdogState = state.watchdogState,
+                                content = previewContent.takeUnless { pipActive },
+                                onEnterFullscreen = onEnterFullscreen,
+                                modifier = Modifier.width(136.dp).height(78.dp),
+                                onBoundsChanged = { if (!pipActive) previewBounds.value = it },
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.preview_game), style = MaterialTheme.typography.titleSmall)
+                            WatchdogStatusBadge(state.watchdogState, compact = true)
+                            Text(
+                                stringResource(R.string.preview_fps_target, state.previewFrameRate),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.Outlined.OpenInFull, stringResource(R.string.preview_open_fullscreen),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
                     TaskWorkspace(
                         state = state,
                         runLog = runLog,
@@ -227,7 +253,7 @@ private fun TasksContent(
                         onIntent = onIntent,
                         showLogToggle = true,
                         backEnabled = backEnabled,
-                        modifier = Modifier.weight(7f),
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 Spacer(Modifier.height(MaaDesignTokens.Spacing.xs))
@@ -236,7 +262,7 @@ private fun TasksContent(
                     quickOptionsOpen = showQuickOptions,
                     onIntent = onIntent,
                     onToggleQuickOptions = { showQuickOptions = !showQuickOptions },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = MaaDesignTokens.Spacing.sm),
                 )
             }
         }

@@ -27,11 +27,12 @@ import kotlinx.coroutines.launch
  * `surfaceChanged` 只报一次布局尺寸就不再报，尺寸门槛永远过不去，画面一直是黑的
  */
 private const val FIXED_SIZE_DELAY_MS = 50L
+private const val MAX_PREVIEW_BUFFER_HEIGHT = 720
 
 /**
  * 虚拟屏预览面
  *
- * 只在 Surface 尺寸等于虚拟屏尺寸时才上报：`setFixedSize` 是异步的，
+ * 只在 Surface 达到预览缓冲区尺寸时才上报：`setFixedSize` 是异步的，
  * 提前把还是布局尺寸的 Surface 交出去，画面会按错误比例贴上来
  *
  * [onSurfaceCreated] 与 [onSurfaceAvailable] 差着一整轮 `setFixedSize`，不能合并：
@@ -52,7 +53,15 @@ fun MaaPreviewSurface(
     modifier: Modifier = Modifier,
     overlay: @Composable () -> Unit = {},
 ) {
-    val currentResolution by rememberUpdatedState(resolution)
+    val previewBufferSize = if (resolution.height > MAX_PREVIEW_BUFFER_HEIGHT) {
+        DisplayResolution(
+            width = resolution.width * MAX_PREVIEW_BUFFER_HEIGHT / resolution.height,
+            height = MAX_PREVIEW_BUFFER_HEIGHT,
+        )
+    } else {
+        resolution
+    }
+    val currentBufferSize by rememberUpdatedState(previewBufferSize)
     val currentCreated by rememberUpdatedState(onSurfaceCreated)
     val currentAvailable by rememberUpdatedState(onSurfaceAvailable)
     val currentDestroyed by rememberUpdatedState(onSurfaceDestroyed)
@@ -71,7 +80,7 @@ fun MaaPreviewSurface(
                                     currentCreated()
                                     scope.launch {
                                         delay(FIXED_SIZE_DELAY_MS)
-                                        val res = currentResolution
+                                        val res = currentBufferSize
                                         holder.setFixedSize(res.width, res.height)
                                     }
                                 }
@@ -82,7 +91,7 @@ fun MaaPreviewSurface(
                                     width: Int,
                                     height: Int,
                                 ) {
-                                    val res = currentResolution
+                                    val res = currentBufferSize
                                     if (width == res.width && height == res.height) {
                                         currentAvailable(holder.surface)
                                     }

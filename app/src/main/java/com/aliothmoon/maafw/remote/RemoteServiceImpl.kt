@@ -10,11 +10,13 @@ import com.aliothmoon.maafw.bridge.NativeBridgeLib
 import com.aliothmoon.maafw.bridge.TextInputDispatcher
 import com.aliothmoon.maafw.constant.AppFiles
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.constant.DisplayMode
 import com.aliothmoon.maafw.maa.MaaFrameworkLoader
 import com.aliothmoon.maafw.remote.internal.ActivityUtils
 import com.aliothmoon.maafw.remote.internal.AppWatchdog
 import com.aliothmoon.maafw.remote.internal.GameFpsMonitor
+import com.aliothmoon.maafw.remote.internal.GameAudioController
 import com.aliothmoon.maafw.remote.internal.GestureRecorder
 import com.aliothmoon.maafw.remote.internal.PermissionGrantHelper
 import com.aliothmoon.maafw.service.AccessibilityHelperService
@@ -228,6 +230,13 @@ class RemoteServiceImpl : RemoteService.Stub() {
         VirtualDisplayManager.setResolution(width, height, dpi)
     }
 
+    override fun setPreviewFrameRate(framesPerSecond: Int) {
+        val normalized = PreviewFrameRates.normalize(framesPerSecond)
+        NativeBridgeLib.setPreviewFrameRate(normalized)
+        VirtualDisplayManager.setRefreshRate(normalized)
+        Ln.i("Preview and virtual display requested frame rate: $normalized FPS")
+    }
+
     override fun startVirtualDisplay(): Int = when (virtualDisplayMode.get()) {
         DisplayMode.PRIMARY -> PrimaryDisplayManager.start()
         DisplayMode.BACKGROUND -> VirtualDisplayManager.start().also { displayId ->
@@ -314,7 +323,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
     // ── 预览上的手动操作；主屏模式下不接管输入 ──
 
     override fun touchDown(x: Int, y: Int, contact: Int) =
-        withVirtualDisplay { InputControlUtils.down(x, y, contact, it) }
+        withVirtualDisplay {
+            VirtualDisplayManager.setManualInputEnabled(true)
+            InputControlUtils.down(x, y, contact, it)
+        }
 
     override fun touchMove(x: Int, y: Int, contact: Int) =
         withVirtualDisplay { InputControlUtils.move(x, y, contact, it) }
@@ -377,6 +389,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     override fun getGameFps(): Float = GameFpsMonitor.currentFps()
+
+    override fun getGameAudioMuteState(): Int = GameAudioController.muteState()
+
+    override fun setGameAudioMuted(muted: Boolean): Boolean = GameAudioController.setMuted(muted)
 
     override fun maaVersion(): String? = MaaFrameworkLoader.library?.MaaVersion()
 

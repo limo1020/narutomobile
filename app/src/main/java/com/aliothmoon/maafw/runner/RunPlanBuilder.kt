@@ -2,6 +2,7 @@ package com.aliothmoon.maafw.runner
 
 import com.aliothmoon.maafw.config.ConfigurationResolver
 import com.aliothmoon.maafw.domain.Diagnostic
+import com.aliothmoon.maafw.domain.ConfiguredTask
 import com.aliothmoon.maafw.domain.DiagnosticSeverity
 import com.aliothmoon.maafw.domain.DiagnosticMessages
 import com.aliothmoon.maafw.domain.UnavailableReasons
@@ -26,6 +27,7 @@ sealed interface RunPlanResult {
 
     /** 无活动配置 / 空配置 / 全禁用 / 全不适用 */
     data object NoExecutableTasks : RunPlanResult
+    data object StartTaskUnavailable : RunPlanResult
 }
 
 /** ProjectDefinition + UserConfiguration → RunPlan；UI 不得绕过此模块拼 pipeline JSON */
@@ -45,6 +47,7 @@ object RunPlanBuilder {
         configurationId: RunConfigurationId? = null,
         clientVersion: String? = null,
         clientLanguage: String? = null,
+        startFromTaskInstanceId: String? = null,
     ): RunPlanResult {
         val diagnostics = mutableListOf<Diagnostic>()
 
@@ -59,6 +62,9 @@ object RunPlanBuilder {
         val runConfiguration = config.configuration(configurationId ?: config.activeConfigurationId)
             ?: return RunPlanResult.NoExecutableTasks
         if (runConfiguration.tasks.isEmpty()) return RunPlanResult.NoExecutableTasks
+        val firstTaskIndex = if (startFromTaskInstanceId == null) 0 else
+            runConfiguration.tasks.indexOfFirst { it.instanceId == startFromTaskInstanceId }
+        if (firstTaskIndex < 0) return RunPlanResult.StartTaskUnavailable
 
         // 只编译一次：放进任务循环会让诊断按启用任务数重复
         // 诊断单收一份，是否计入见下面 runtimeTasks 那处
@@ -103,7 +109,7 @@ object RunPlanBuilder {
 
         val runtimeTasks = mutableListOf<RuntimeTask>()
         val skippedTasks = mutableListOf<SkippedTask>()
-        for (configured in runConfiguration.tasks) {
+        for (configured in runConfiguration.tasks.drop(firstTaskIndex)) {
             if (!configured.enabled) continue
             // 已不在项目里的任务也只跳过不报错：勾选框已锁，拦下整轮用户只能去删
             val task = definition.task(configured.taskName)
@@ -143,7 +149,12 @@ object RunPlanBuilder {
                 pipelineOverrides = patches,
                 label = task.label.ifBlank { task.name },
                 telemetryOptions = TelemetrySummary.summarize(definition, task.optionNames, configured.optionValues),
+                instanceId = configured.instanceId,
             )
+        }
+
+        if (startFromTaskInstanceId != null && runtimeTasks.firstOrNull()?.instanceId != startFromTaskInstanceId) {
+            return RunPlanResult.StartTaskUnavailable
         }
 
         // 有可执行任务才让整轮级诊断参与判定：任务全禁用的配置该报 NoExecutableTasks，
@@ -158,6 +169,36 @@ object RunPlanBuilder {
             return RunPlanResult.Invalid(diagnostics)
         }
         if (runtimeTasks.isEmpty()) return RunPlanResult.NoExecutableTasks
+
+        var startPreparation: RuntimeTask? = null
+        if (startFromTaskInstanceId != null) {
+            val compatibleStartup = definition.tasks.filter {
+                it.entry == "start_up" && ConfigurationResolver.checkApplicability(
+                    definition, it, controller, resource.name,
+                ) == null
+            }
+            // Prefer this controller's saved startup task, including its account/server options.
+            val startup = compatibleStartup.sortedByDescending { it.controllers.isNotEmpty() }
+                .firstOrNull { candidate -> runConfiguration.tasks.any { it.taskName == candidate.name } }
+                ?: compatibleStartup.maxByOrNull { it.controllers.size }
+            if (startup != null) {
+                val configured = runConfiguration.tasks.firstOrNull { it.taskName == startup.name }
+                    ?.copy(enabled = true) ?: ConfiguredTask(startup.name)
+                val startupConfig = config.copy(configurations = config.configurations.map {
+                    if (it.id == runConfiguration.id) it.copy(tasks = listOf(configured)) else it
+                })
+                // No starting instance here: preparation is compiled once and cannot recurse.
+                val preparation = build(definition, startupConfig, runConfiguration.id, clientVersion, clientLanguage)
+                if (preparation !is RunPlanResult.Success) return preparation
+                startPreparation = preparation.plan.tasks.single().let {
+                    it.copy(pipelineOverrides = it.pipelineOverrides + JsonObject(mapOf(
+                        "start_naruto" to JsonObject(mapOf(
+                            "on_error" to JsonPrimitive("back_main_screen_and_stop"),
+                        )),
+                    )))
+                }
+            }
+        }
 
         return RunPlanResult.Success(
             RunPlan(
@@ -181,6 +222,8 @@ object RunPlanBuilder {
                     )
                 },
                 skippedTasks = skippedTasks,
+                prepareGameBeforeStart = startFromTaskInstanceId != null,
+                startPreparation = startPreparation,
             ),
         )
     }

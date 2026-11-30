@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.settings
 
 import com.aliothmoon.maafw.domain.OverlayControlMode
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.domain.UnlockCredential
 import com.aliothmoon.maafw.runner.ResolutionPreset
@@ -66,10 +67,34 @@ class FakeAppSettingsGateway : AppSettingsGateway {
         resolutionPreset.value = preset
     }
 
+    override val previewFrameRate = MutableStateFlow(PreviewFrameRates.DEFAULT)
+
+    override val logBackgroundOpacity = MutableStateFlow(94)
+
+    override suspend fun setLogBackgroundOpacity(percent: Int) {
+        logBackgroundOpacity.value = percent.coerceIn(0, 100)
+    }
+
+    override suspend fun setPreviewFrameRate(framesPerSecond: Int) {
+        previewFrameRate.value = PreviewFrameRates.normalize(framesPerSecond)
+    }
+
     override val debugMode = MutableStateFlow(false)
 
     override suspend fun setDebugMode(enabled: Boolean) {
         debugMode.value = enabled
+    }
+
+    override val taskTimeoutMinutes = MutableStateFlow(30)
+
+    override suspend fun setTaskTimeoutMinutes(minutes: Int) {
+        taskTimeoutMinutes.value = com.aliothmoon.maafw.runner.TaskExecutionLimits.normalize(minutes)
+    }
+
+    override val recoverAfterFailure = MutableStateFlow(true)
+
+    override suspend fun setRecoverAfterFailure(enabled: Boolean) {
+        recoverAfterFailure.value = enabled
     }
 
     override val saveOnError = MutableStateFlow(true)

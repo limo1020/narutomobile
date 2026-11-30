@@ -31,7 +31,6 @@ import com.aliothmoon.maafw.privileged.remoteAccessMessage
 import com.aliothmoon.maafw.privileged.PrivilegedServiceState
 import com.aliothmoon.maafw.privileged.RemoteAccessState
 import com.aliothmoon.maafw.privileged.ServiceBindResult
-import com.aliothmoon.maafw.privileged.ShizukuReadiness
 import com.aliothmoon.maafw.privileged.SystemPermission
 import com.aliothmoon.maafw.privileged.SystemPermissionState
 import com.aliothmoon.maafw.privileged.callWithTimeout
@@ -56,9 +55,11 @@ import com.aliothmoon.maafw.runner.RunLogRecorder
 import com.aliothmoon.maafw.runner.RunnerCommandResult
 import com.aliothmoon.maafw.runner.RunnerPort
 import com.aliothmoon.maafw.runner.RunnerState
+import com.aliothmoon.maafw.runner.RunResumePoint
 import com.aliothmoon.maafw.runner.focusPlainText
 import com.aliothmoon.maafw.runner.isBusy
 import com.aliothmoon.maafw.runner.ResolutionPreset
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.i18n.uiTextFormatted
 import com.aliothmoon.maafw.i18n.uiTextFromProject
@@ -80,6 +81,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -97,8 +99,12 @@ private data class SettingsSnapshot(
     val screenSaverEnabled: Boolean,
     val resolutionPreset: ResolutionPreset,
     val debugMode: Boolean,
+    val previewFrameRate: Int = PreviewFrameRates.DEFAULT,
+    val logBackgroundOpacity: Int = 94,
     val saveOnError: Boolean = true,
-    val themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
+    val recoverAfterFailure: Boolean = true,
+    val taskTimeoutMinutes: Int = 30,
+    val themeStyle: ThemeStyle = ThemeStyle.REFINED,
     val quick: QuickSnapshot = QuickSnapshot(),
 )
 
@@ -114,7 +120,6 @@ private data class QuickSnapshot(
 private data class PrivilegedSnapshot(
     val access: RemoteAccessState,
     val granting: Boolean,
-    val readiness: ShizukuReadiness,
     val serviceState: PrivilegedServiceState,
     val systemPermissions: SystemPermissionState,
 )
@@ -126,7 +131,7 @@ class SessionViewModel(
     private val runLauncher: RunLauncher,
     private val previewPort: PreviewPort,
     private val permissionGateway: PermissionGateway,
-    /** 只为「立刻关掉目标应用」这一个动作 */
+    /** 已连接服务上的设备动作。 */
     private val servicePort: PrivilegedServicePort,
     /** 主屏分辨率的改与撤；前台模式的前置条件都由它判 */
     private val displaySize: DisplaySizeGateway,
@@ -140,16 +145,16 @@ class SessionViewModel(
     private val piInstall: PiInstallCoordinator,
     /** URL 形态的 welcome 要先拉正文才知道看没看过 */
     private val welcomeResolver: WelcomeResolver,
+    private val keepAwake: com.aliothmoon.maafw.automation.KeepAwakeManager? = null,
 ) : ViewModel() {
 
     private val privilegedState: Flow<PrivilegedSnapshot> = combine(
         permissionGateway.state,
         permissionGateway.isGranting,
-        permissionGateway.readiness,
         permissionGateway.serviceState,
         permissionGateway.systemPermissions,
-    ) { access, granting, readiness, service, system ->
-        PrivilegedSnapshot(access, granting, readiness, service, system)
+    ) { access, granting, service, system ->
+        PrivilegedSnapshot(access, granting, service, system)
     }
 
     private val settingsState: Flow<SettingsSnapshot> = combine(
@@ -164,6 +169,14 @@ class SessionViewModel(
         snapshot.copy(themeStyle = style)
     }.combine(appSettings.saveOnError) { snapshot, save ->
         snapshot.copy(saveOnError = save)
+    }.combine(appSettings.recoverAfterFailure) { snapshot, enabled ->
+        snapshot.copy(recoverAfterFailure = enabled)
+    }.combine(appSettings.taskTimeoutMinutes) { snapshot, minutes ->
+        snapshot.copy(taskTimeoutMinutes = minutes)
+    }.combine(appSettings.previewFrameRate) { snapshot, rate ->
+        snapshot.copy(previewFrameRate = rate)
+    }.combine(appSettings.logBackgroundOpacity) { snapshot, opacity ->
+        snapshot.copy(logBackgroundOpacity = opacity)
     }.combine(
             combine(
                 appSettings.closeAppAfterTask,
@@ -183,6 +196,8 @@ class SessionViewModel(
 
     /** 失效的 resource 选择写回 null 后 Resolver 不再报，这条提示只留在本进程里，重开即丢 */
     private val staleResourceNotice = MutableStateFlow<Diagnostic?>(null)
+    private val gameMuted = MutableStateFlow<Boolean?>(null)
+    private val gameAudioChanging = MutableStateFlow(false)
 
     val uiState: StateFlow<SessionUiState> = combine(
         projectRepository.state,
@@ -204,6 +219,11 @@ class SessionViewModel(
                 base.copy(sessionDiagnostics = listOf(notice) + base.sessionDiagnostics)
             }
         }
+        .combine(keepAwake?.state ?: MutableStateFlow(com.aliothmoon.maafw.automation.KeepAwakeUiState())) { base, awake ->
+            base.copy(keepAwake = awake)
+        }
+        .combine(gameMuted) { base, muted -> base.copy(gameMuted = muted) }
+        .combine(gameAudioChanging) { base, changing -> base.copy(gameAudioChanging = changing) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -244,6 +264,15 @@ class SessionViewModel(
     private val intents = Channel<SessionIntent>(Channel.UNLIMITED)
 
     init {
+        viewModelScope.launch {
+            servicePort.serviceState.collectLatest { state ->
+                gameMuted.value = null
+                if (state == PrivilegedServiceState.Connected) {
+                    val actual = servicePort.callWithTimeout(3.seconds) { it.getGameAudioMuteState() }
+                    gameMuted.value = actual.toGameMuted()
+                }
+            }
+        }
         // 解包在前、加载在后；解包没成不要 reload，半包会被当成已解包
         viewModelScope.launch {
             if (piInstall.ensureInstalled()) projectRepository.ensureLoaded()
@@ -352,6 +381,8 @@ class SessionViewModel(
             themeMode = config.themeMode,
             debugMode = settings.debugMode,
             saveOnError = settings.saveOnError,
+            recoverAfterFailure = settings.recoverAfterFailure,
+            taskTimeoutMinutes = settings.taskTimeoutMinutes,
             themeStyle = settings.themeStyle,
             runMode = runMode,
             overlayControlMode = settings.overlayControlMode,
@@ -360,9 +391,10 @@ class SessionViewModel(
             touchPreviewEnabled = settings.quick.touchPreviewEnabled,
             telemetryEnabled = settings.quick.telemetryEnabled,
             resolutionPreset = settings.resolutionPreset,
+            previewFrameRate = settings.previewFrameRate,
+            logBackgroundOpacity = settings.logBackgroundOpacity,
             remoteAccess = privileged.access,
             remoteAccessGranting = privileged.granting,
-            shizukuReadiness = privileged.readiness,
             privilegedService = privileged.serviceState,
             systemPermissions = privileged.systemPermissions,
         )
@@ -557,8 +589,17 @@ class SessionViewModel(
             }
 
             // 环境开关：每轮 setup 后现读，运行中改不影响本轮已冻结的状态
+            is SessionIntent.SetTaskTimeoutMinutes ->
+                viewModelScope.launch { appSettings.setTaskTimeoutMinutes(intent.minutes) }
+
+            is SessionIntent.SetRecoverAfterFailure ->
+                viewModelScope.launch { appSettings.setRecoverAfterFailure(intent.enabled) }
+
             is SessionIntent.SetSaveOnError ->
                 appSettings.setSaveOnError(intent.enabled)
+
+            is SessionIntent.SetKeepAwake -> keepAwake?.setEnabled(intent.enabled)
+            is SessionIntent.SetGameMuted -> setGameMuted(intent.muted)
 
             is SessionIntent.SetThemeStyle ->
                 appSettings.setThemeStyle(intent.style)
@@ -573,8 +614,16 @@ class SessionViewModel(
                 appSettings.setOverlayControlMode(intent.mode)
             }
 
+            is SessionIntent.SetLogBackgroundOpacity -> {
+                appSettings.setLogBackgroundOpacity(intent.percent)
+            }
+
             is SessionIntent.SetResolutionPreset -> guarded {
                 appSettings.setResolutionPreset(intent.preset)
+            }
+
+            is SessionIntent.SetPreviewFrameRate -> guarded {
+                appSettings.setPreviewFrameRate(intent.framesPerSecond)
             }
 
             // 以下几项都不走 guarded：改的是环境动作，与运行配置无关，
@@ -622,7 +671,7 @@ class SessionViewModel(
                 if (piInstall.reinstall()) projectRepository.reload()
             }
 
-            is SessionIntent.Start -> start(intent.surface, intent.acknowledged)
+            is SessionIntent.Start -> start(intent.surface, intent.acknowledged, intent.startFromTask)
             SessionIntent.Stop -> stop()
 
             // 不走 guarded：预览与配置写入无关，运行中反而更需要它
@@ -638,15 +687,38 @@ class SessionViewModel(
             // 提权一律不走 guarded：它不改 UserConfiguration，运行中断了连也得能重授
             SessionIntent.RequestRemoteAccess -> permissionGateway.requestRemoteAccess()
             SessionIntent.TogglePrivilegedService -> togglePrivilegedService()
-            SessionIntent.SkipShizukuCheck -> permissionGateway.skipShizukuCheck()
-            SessionIntent.InstallShizuku -> emitEffect(SessionEffect.InstallShizuku)
-            SessionIntent.OpenShizuku -> emitEffect(SessionEffect.OpenShizuku)
             is SessionIntent.RequestSystemPermission -> requestSystemPermission(intent.permission)
 
             SessionIntent.RefreshPermissions -> permissionGateway.refresh()
 
             SessionIntent.ClearRunLog -> recorder.clear()
         }
+    }
+
+    private fun setGameMuted(muted: Boolean) {
+        if (gameAudioChanging.value) return
+        viewModelScope.launch {
+            gameAudioChanging.value = true
+            try {
+                val result = servicePort.callWithTimeout(6.seconds) { service ->
+                    service.setGameAudioMuted(muted) to service.getGameAudioMuteState()
+                }
+                gameMuted.value = if (servicePort.serviceState.value == PrivilegedServiceState.Connected) {
+                    result?.second.toGameMuted()
+                } else null
+                if (result?.first != true || gameMuted.value != muted) {
+                    emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.game_audio_change_failed)))
+                }
+            } finally {
+                gameAudioChanging.value = false
+            }
+        }
+    }
+
+    private fun Int?.toGameMuted(): Boolean? = when (this) {
+        0 -> false
+        1 -> true
+        else -> null
     }
 
     private suspend fun captureVirtualDisplay() {
@@ -803,7 +875,19 @@ class SessionViewModel(
      * 前台拦截分两层：这里拦应用内入口（前台模式没有应用内的预览环境），
      * ForegroundModePrecheck 拦定时（没人看着的那轮不占主屏）；悬浮窗手动放行
      */
-    private suspend fun start(surface: TaskSurface, acknowledged: Set<ConfirmToken>) {
+    private suspend fun start(surface: TaskSurface, acknowledged: Set<ConfirmToken>, startFromTask: RunResumePoint?) {
+        if (startFromTask != null) {
+            val config = configurationStore.data.first()
+            val task = config.configurations.firstOrNull { it.id == startFromTask.configurationId }
+                ?.tasks?.firstOrNull { it.instanceId == startFromTask.taskInstanceId }
+            // Both the saved checkpoint and a task chosen from the list are valid starting points.
+            if (config.activeConfigurationId != startFromTask.configurationId || task == null ||
+                !task.enabled || task.taskName != startFromTask.taskName
+            ) {
+                emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.runner_resume_unavailable)))
+                return
+            }
+        }
         if (surface == TaskSurface.InApp && appSettings.runMode.value == RunMode.FOREGROUND) {
             emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.runner_foreground_blocked)))
             return
@@ -813,7 +897,12 @@ class SessionViewModel(
             TaskSurface.InApp -> RunTrigger.Manual
             TaskSurface.Overlay -> RunTrigger.Overlay
         }
-        when (val result = runLauncher.launch(trigger, acknowledged)) {
+        when (val result = runLauncher.launch(
+            trigger,
+            acknowledged,
+            configurationId = startFromTask?.configurationId,
+            startFromTaskInstanceId = startFromTask?.taskInstanceId,
+        )) {
             // 手动发起不传 requestId，这条到不了
             RunLaunchResult.Started, RunLaunchResult.DuplicateRequest -> Unit
 
@@ -848,7 +937,7 @@ class SessionViewModel(
                 emitEffect(SessionEffect.ShowMessage(result.reason))
 
             is RunLaunchResult.NeedsConfirmation ->
-                emitEffect(SessionEffect.ConfirmStart(result.prompt, acknowledged + result.token))
+                emitEffect(SessionEffect.ConfirmStart(result.prompt, acknowledged + result.token, startFromTask))
         }
     }
 

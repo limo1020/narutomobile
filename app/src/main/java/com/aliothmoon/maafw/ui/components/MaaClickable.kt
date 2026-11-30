@@ -1,8 +1,7 @@
 package com.aliothmoon.maafw.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -28,7 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.launch
 
 /**
- * 卡片与行的统一点击手感：按下高亮（[MaaPressIndication]）+ 按下时整块缩到 0.97
+ * 卡片与行的统一点击手感：按下高亮（[MaaPressIndication]）+ 按下时整块缩到 0.99
  *
  * 走 Modifier.Node 而非 `composed {}`：`composed` 每次组合都产出新 Modifier 实例，
  * 破坏 Modifier 相等性比较，调用点所在子树跟着失去跳过机会。
@@ -39,7 +38,7 @@ import kotlinx.coroutines.launch
  *
  * @param indication 是否挂按下高亮；卡片表头这类通栏点击区关掉——缩放已经够表达按下了
  * @param shape 高亮轮廓；本修饰符在组件形状裁剪之外（卡片、胶囊）时传入同一形状，否则会露出方角
- * @param pressScale 按下时是否缩到 0.97；铺满卡片宽度的通栏行关掉，缩了高亮就离开卡片两边
+ * @param pressScale 按下时是否缩到 0.99；铺满卡片宽度的通栏行关掉，缩了高亮就离开卡片两边
  */
 fun Modifier.maaClickable(
     enabled: Boolean = true,
@@ -49,13 +48,9 @@ fun Modifier.maaClickable(
     onClick: () -> Unit,
 ): Modifier = this then MaaClickableElement(enabled, indication, shape, pressScale, onClick)
 
-private const val PressedScale = 0.97f
+private const val PressedScale = 0.99f
 
-private val PressSpring = spring<Float>(
-    // NoBouncy：按压反馈要干脆回弹，弹跳会让松手后还在晃、和后续动画叠出钝感
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessHigh,
-)
+private val PressMotion = tween<Float>(durationMillis = 100)
 
 private data class MaaClickableElement(
     val enabled: Boolean,
@@ -137,8 +132,8 @@ private class MaaClickableNode(
         syncPointerNode()
         invalidateSemantics()
         if (!enabled) {
-            // 按下中途被禁用时手动收回缩放，否则卡片会停在 0.97
-            coroutineScope.launch { scale.animateTo(1f, PressSpring) }
+            // 按下中途被禁用时手动收回缩放，否则卡片会停在 0.99
+            coroutineScope.launch { scale.animateTo(1f, PressMotion) }
         }
     }
 
@@ -160,7 +155,7 @@ private class MaaClickableNode(
                 // 一律另起协程：emit 与动画都会挂起，卡在这里就来不及等 tryAwaitRelease，
                 // 快速点击会被吞掉
                 coroutineScope.launch { interactionSource.emit(press) }
-                if (pressScale) coroutineScope.launch { scale.animateTo(PressedScale, PressSpring) }
+                if (pressScale) coroutineScope.launch { scale.animateTo(PressedScale, PressMotion) }
                 val released = tryAwaitRelease()
                 // 先清标记再补发：onDetach 抢在前面时由它 tryEmit Cancel，不能两边都发
                 if (pendingPress === press) {
@@ -171,7 +166,7 @@ private class MaaClickableNode(
                         )
                     }
                 }
-                coroutineScope.launch { scale.animateTo(1f, PressSpring) }
+                coroutineScope.launch { scale.animateTo(1f, PressMotion) }
             },
             onTap = { onClick() },
         )

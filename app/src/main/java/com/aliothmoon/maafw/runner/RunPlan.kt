@@ -21,6 +21,10 @@ data class RunPlan(
     val piEnv: Map<String, String> = emptyMap(),
     /** 勾着但这一轮跑不了、被跳过的任务，只进运行日志 */
     val skippedTasks: List<SkippedTask> = emptyList(),
+    /** A partial run must establish the game's home screen before executing user tasks. */
+    val prepareGameBeforeStart: Boolean = false,
+    /** Compiled startup task, preserving saved account/server/startup options. Not a user task. */
+    val startPreparation: RuntimeTask? = null,
 )
 
 data class SkippedTask(val label: String, val reason: UiText)
@@ -34,7 +38,14 @@ data class RuntimeTask(
     val label: String = taskName,
     /** 任务级选项的遥测摘要（[com.aliothmoon.maafw.telemetry.TelemetrySummary]），只进 Span，不下发特权进程 */
     val telemetryOptions: Map<String, String> = emptyMap(),
+    val instanceId: String? = null,
 )
+
+fun RunPlan.resumePointAt(index: Int): RunResumePoint? {
+    val task = tasks.getOrNull(index) ?: return null
+    val instanceId = task.instanceId ?: return null
+    return RunResumePoint(runConfigurationId, instanceId, task.taskName, task.label)
+}
 
 /** 交给 MaaResourcePostBundle 的顺序：先 `resource.path[]`，再当前 controller 的 `attach_resource_path` */
 fun RunPlan.resourceBundlePaths(): List<String> = resource.paths + controller.attachResourcePaths

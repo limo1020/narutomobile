@@ -6,17 +6,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.runner.DisplayResolution
 import com.aliothmoon.maafw.runner.PreviewTouchMarker
 
-// 三色对应按下 / 移动 / 抬起，不走主题色：叠在任意画面上都要能看清
-private val MarkerDown = Color(0xFF81C784)
-private val MarkerMove = Color(0xFFFFD54F)
-private val MarkerUp = Color(0xFFE57373)
+// 用来源区分颜色；松手不是异常，不再闪红。白色细边保证复杂游戏背景上仍能定位。
+private val ScriptTouch = Color(0xFF80B8FF)
+private val ManualTouch = Color(0xFF7CE1D3)
 
 /**
  * 把注入到虚拟屏的触点画在预览上
@@ -39,58 +37,36 @@ fun MaaTouchOverlay(
             val progress = (age / PreviewTouchMarker.TTL_MS.toFloat()).coerceIn(0f, 1f)
             val alpha = 1f - progress
             if (alpha <= 0f) return@forEach
+            val color = if (marker.contact > 0) ManualTouch else ScriptTouch
 
             val center = Offset(
                 x = size.width * marker.x.coerceIn(0, maxX) / maxX.toFloat(),
                 y = size.height * marker.y.coerceIn(0, maxY) / maxY.toFloat(),
             )
 
-            // 手动触摸的槽位从高位取，恒带环；不带环的那个点是 MaaFramework 注入的
-            if (marker.contact > 0) {
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha * 0.7f),
-                    radius = 9.dp.toPx(),
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-            }
-
             when (marker.action) {
                 MotionEvent.ACTION_DOWN -> {
                     drawCircle(
-                        color = MarkerDown.copy(alpha = alpha * 0.3f),
-                        radius = 8.dp.toPx() + 12.dp.toPx() * progress,
+                        color = color.copy(alpha = alpha * 0.85f),
+                        radius = 6.dp.toPx() + 6.dp.toPx() * progress,
                         center = center,
-                        style = Stroke(width = 1.5.dp.toPx() * alpha),
+                        style = Stroke(width = 1.5.dp.toPx()),
                     )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                MarkerDown.copy(alpha = alpha * 0.8f),
-                                MarkerDown.copy(alpha = 0f),
-                            ),
-                            center = center,
-                            radius = 12.dp.toPx(),
-                        ),
-                        radius = 12.dp.toPx(),
-                        center = center,
-                    )
-                    drawCircle(Color.White.copy(alpha = alpha * 0.9f), 2.5.dp.toPx(), center)
+                    drawCircle(Color.White.copy(alpha = alpha), 2.dp.toPx(), center)
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    drawCircle(MarkerMove.copy(alpha = alpha * 0.5f), 5.dp.toPx(), center)
-                    drawCircle(Color.White.copy(alpha = alpha * 0.4f), 1.5.dp.toPx(), center)
+                    drawCircle(color.copy(alpha = alpha * 0.65f), 3.dp.toPx(), center)
+                    drawCircle(Color.White.copy(alpha = alpha), 1.dp.toPx(), center)
                 }
 
                 MotionEvent.ACTION_UP -> {
                     drawCircle(
-                        color = MarkerUp.copy(alpha = alpha * 0.6f),
-                        radius = 6.dp.toPx() + 18.dp.toPx() * progress,
+                        color = color.copy(alpha = alpha * 0.7f),
+                        radius = 8.dp.toPx() + 6.dp.toPx() * progress,
                         center = center,
-                        style = Stroke(width = 2.dp.toPx() * alpha),
+                        style = Stroke(width = 1.dp.toPx()),
                     )
-                    drawCircle(MarkerUp.copy(alpha = alpha * 0.8f), 3.dp.toPx() * (1f - progress), center)
                 }
             }
         }

@@ -1,5 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">MaaFwApp</string>
+    <string name="runner_resume_current">Start from current task</string>
+    <string name="runner_resume_unavailable">The starting task is unavailable. Check that it still exists, is enabled, and belongs to the active configuration.</string>
+    <string name="tasks_start_from_here">Start from this task</string>
+    <string name="tasks_start_from_here_description">Run from %1$s through the remaining tasks</string>
 
     <!-- Common -->
     <string name="common_close">Close</string>
@@ -149,9 +153,11 @@
     <string name="wallpaper_crop_reset">Reset</string>
     <string name="wallpaper_crop_rotate">Rotate 90°</string>
     <string name="wallpaper_crop_save">Save background</string>
-    <string name="settings_ui_scale_preview">Preview: drag the slider and this text scales with it</string>
+    <string name="settings_ui_scale_preview">Text preview</string>
     <string name="settings_theme_style_default">Default</string>
     <string name="settings_theme_style_semi">Semi Design</string>
+    <string name="settings_theme_style_refined">Refined</string>
+    <string name="home_updates">App updates</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_hint">Switching language reloads the project; unavailable while running</string>
     <string name="settings_run_mode">Run mode</string>
@@ -248,7 +254,7 @@
     <string name="notification_run_stopping">Stopping</string>
 
     <!-- Foreground control layer -->
-    <string name="accessibility_service_description">Press volume up and down together to open the control panel in primary-display mode, and type text such as Chinese into the target app\'s input box when a task needs it. The input box is looked up only at that moment; screen content is never recorded or uploaded.</string>
+    <string name="accessibility_service_description">Supports user-requested wireless debugging setup, game text input, and volume-key shortcuts. Screen content is only read during the requested action and is not recorded or uploaded.</string>
     <string name="text_input_accessibility_unavailable">The text contains characters a keyboard can\'t type, such as Chinese, which need the accessibility service, but it is not enabled. Enable this app\'s accessibility service in the system accessibility settings and try again.</string>
     <string name="text_input_unsupported_display">Chinese text isn\'t supported below Android 11 yet. Run in foreground mode instead.</string>
     <string name="text_input_unsupported_display_background_only">Chinese text isn\'t supported below Android 11 yet.</string>
@@ -298,7 +304,7 @@
     <string name="schedule_title">Schedules</string>
     <string name="schedule_add">New rule</string>
     <string name="schedule_empty">No schedules</string>
-    <string name="schedule_empty_hint">Once a rule is added, its bound run configuration runs automatically at the scheduled time</string>
+    <string name="schedule_empty_hint">Run a configuration at the scheduled time</string>
     <string name="schedule_next_trigger">Next %1$s</string>
     <string name="schedule_next_none">Incomplete rule, will not fire</string>
     <string name="schedule_disabled">Disabled</string>
@@ -576,8 +582,8 @@
     <string name="run_log_app_process_gone">The target app process is not running or was closed unexpectedly (%1$s).</string>
     <string name="run_log_app_unknown">unknown app</string>
     <string name="run_log_agent_flood_recovered">Agent output is back to normal</string>
-    <string name="run_log_game_fps_low">The game is running at only %1$d FPS, below 30; automation may fail. Enable high frame rate mode in the game and disable power saving mode</string>
-    <string name="run_log_game_fps_degraded">The game is running at %1$d FPS, below 50; battle timing may drift. Enable high frame rate mode in the game and disable power saving mode</string>
+    <string name="run_log_game_fps_low">Game frame rate stays near %1$d FPS (display target %2$d Hz), well below the expected range. If this persists after loading, check game frame rate and power saving settings</string>
+    <string name="run_log_game_fps_degraded">Game frame rate stays near %1$d FPS (display target %2$d Hz), below the reference range. Battle timing may be affected; observe routine reward tasks</string>
     <string name="run_log_task_skipped">Skipped task "%1$s": %2$s</string>
     <string name="run_log_smart_resolution_enabled">System “Smart resolution” is enabled, which breaks recognition in background mode. Please turn it off manually in the system display settings</string>
     <string name="run_log_eye_protection_enabled">Eye comfort / night mode is active (%1$s), which may affect normal image recognition. Please turn it off manually</string>
@@ -719,6 +725,10 @@
     <string name="diagnostic_boolean_conversion_failed">Option "%1$s" input "%2$s" cannot be converted to a boolean</string>
     <string name="schedule_default_name">Schedule %1$d</string>
     <string name="settings_resolution">Background mode resolution</string>
+    <string name="settings_preview_frame_rate">Small-window frame rate</string>
+    <string name="settings_preview_frame_rate_value">%1$d FPS</string>
+    <string name="settings_preview_frame_rate_desc">Sets the background game and preview target. Applies when the next task starts; actual frame rates depend on device support.</string>
+    <string name="search_keywords_frame_rate">frame rate FPS refresh small window preview 30 60 90 120</string>
     <string name="settings_resolution_detail">%1$d×%2$d · %3$d dpi</string>
     <string name="settings_debug_mode">Debug mode</string>
     <string name="settings_debug_mode_desc">Records everything in the error log; detailed MaaFramework logs start on the next run</string>
@@ -958,4 +968,65 @@
     <string name="search_keywords_overlay">overlay floating ball control accessibility</string>
     <string name="search_keywords_permissions">permission authorization overlay battery whitelist notification accessibility storage</string>
     <string name="search_keywords_screen_saver">screen saver blackout display off power saving</string>
+    <string name="preview_fps_actual_target">%1$d FPS · Target %2$d Hz</string>
+    <string name="preview_fps_target">Target %1$d Hz</string>
+    <string name="runner_preparing_stop">Starting · Stop</string>
+    <string name="run_status_preparing">STARTING</string>
+    <string name="run_status_running">RUNNING</string>
+    <string name="run_status_waiting">Preparing the environment</string>
+    <string name="run_status_complete">Run completed</string>
+    <string name="run_status_attention">Some tasks need attention</string>
+    <string name="run_status_stopped">Run stopped</string>
+    <string name="run_status_counts">%1$d succeeded · %2$d failed</string>
+    <string name="run_status_cancelled_count">%1$d tasks succeeded before stopping</string>
+    <string name="run_status_view_problems">View warnings and errors</string>
+    <string name="run_log_filter_problems">Issues</string>
+    <string name="run_log_no_problems">No warnings or errors recorded</string>
+    <string name="settings_log_background_opacity">Log background opacity</string>
+    <string name="settings_log_background_opacity_desc">Increase for clearer text; decrease to reveal more wallpaper.</string>
+    <string name="assistant_title">Screen awake</string>
+    <string name="assistant_keep_awake">Keep-screen-on overlay</string>
+    <string name="assistant_awake_widget">Awake · Tap to close</string>
+    <string name="assistant_overlay_required">Allow MAN to display over other apps, then enable this switch.</string>
+    <string name="assistant_stop">Stop</string>
+    <string name="assistant_overlay_failed">Could not show the overlay. Check display-over-apps and background permissions.</string>
+    <string name="permission_external_service">External service</string>
+    <string name="quick_setting_recover_after_failure">Return home and continue after errors</string>
+    <string name="quick_setting_recover_after_failure_on">After a task fails, verify the game homepage before continuing. Stop if recovery fails.</string>
+    <string name="quick_setting_recover_after_failure_off">Stop the whole run when a task fails.</string>
+    <string name="run_log_task_cancelled">Task stopped: %1$s</string>
+    <string name="quick_setting_task_timeout">Per-task timeout protection</string>
+    <string name="quick_task_timeout_value">%1$d min</string>
+    <string name="quick_task_timeout_hint">Timed-out tasks end automatically. Secret Realm, Points Race and Duel reset the timer after each completed round. Increase the limit for long tasks.</string>
+
+    <string name="common_list_separator">", "</string>
+    <string name="run_log_group_running">In progress</string>
+    <string name="run_log_group_succeeded">Completed</string>
+    <string name="run_log_group_failed">Failed</string>
+    <string name="run_log_group_interrupted">Interrupted</string>
+    <string name="run_log_group_expanded">Expanded</string>
+    <string name="run_log_group_collapsed">Collapsed</string>
+    <plurals name="run_log_group_warnings">
+        <item quantity="one">%1$d warning</item>
+        <item quantity="other">%1$d warnings</item>
+    </plurals>
+    <string name="run_log_a11y_warning">Warning: %1$s</string>
+    <string name="run_log_a11y_error">Error: %1$s</string>
+    <string name="tasks_more_description">More actions for %1$s</string>
+    <string name="tasks_arranging">Drag the handles to reorder</string>
+    <string name="tasks_list">Tasks</string>
+    <string name="tasks_enabled_count">%1$d tasks enabled</string>
+    <string name="common_done">Done</string>
+    <string name="home_common_settings">Preferences</string>
+    <string name="home_app_and_updates">App &amp; updates</string>
+    <string name="home_daily_tasks">Daily tasks</string>
+    <string name="home_view_tasks">View tasks</string>
+    <string name="preview_game">Game preview</string>
+    <string name="preview_open_fullscreen">Open fullscreen preview</string>
+    <string name="game_audio_mute">Mute Naruto</string>
+    <string name="game_audio_hint">Only affects Naruto. Stays set after tasks finish.</string>
+    <string name="game_audio_changing">Changing audio state…</string>
+    <string name="game_audio_service_required">Connect the service to change this setting</string>
+    <string name="game_audio_unavailable">Game audio state is currently unavailable</string>
+    <string name="game_audio_change_failed">Could not change Naruto audio. Check the service connection and try again.</string>
 </resources>

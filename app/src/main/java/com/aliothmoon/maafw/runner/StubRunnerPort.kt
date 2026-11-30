@@ -49,7 +49,7 @@ class StubRunnerPort(
     /** stopRequested 绑定单次 executionId，不跨轮次 */
     private var currentContext: ExecutionContext? = null
 
-    private class ExecutionContext(val executionId: String) {
+    private class ExecutionContext(val executionId: String, val plan: RunPlan) {
         val stopRequested = AtomicBoolean(false)
     }
 
@@ -57,7 +57,7 @@ class StubRunnerPort(
         if (_state.value.phase != RunnerPhase.Idle) {
             return RunnerCommandResult.Rejected(uiTextFromFramework("Busy"))
         }
-        val context = ExecutionContext(executionId)
+        val context = ExecutionContext(executionId, plan)
         currentContext = context
         val execution = ActiveExecution(
             executionId = context.executionId,
@@ -99,6 +99,7 @@ class StubRunnerPort(
             _state.update {
                 it.copy(
                     phase = RunnerPhase.Running,
+                    resumePoint = plan.resumePointAt(index),
                     activeExecution = it.activeExecution?.copy(
                         currentTaskName = task.taskName,
                         completedTaskCount = index,
@@ -126,6 +127,7 @@ class StubRunnerPort(
             )
             _state.update {
                 it.copy(
+                    resumePoint = if (result.success) plan.resumePointAt(index + 1) ?: it.resumePoint else it.resumePoint,
                     activeExecution = it.activeExecution?.copy(
                         completedTaskCount = index + 1,
                         taskResults = results.toList(),
@@ -146,7 +148,15 @@ class StubRunnerPort(
         currentContext = null
         emit(context, RunnerEvent.Log("本轮执行结束: ${result::class.simpleName}"))
         emit(context, RunnerEvent.ExecutionFinished(result))
-        _state.update { RunnerState(phase = RunnerPhase.Idle, activeExecution = null, latestResult = result) }
+        _state.update { current ->
+            val resumePoint = when (result) {
+                is ExecutionResult.Completed -> null
+                is ExecutionResult.CompletedWithFailures ->
+                    context.plan.resumePointAt(result.taskResults.indexOfFirst { !it.success }) ?: current.resumePoint
+                else -> current.resumePoint
+            }
+            RunnerState(phase = RunnerPhase.Idle, latestResult = result, resumePoint = resumePoint)
+        }
     }
 
     private fun emit(context: ExecutionContext, event: RunnerEvent) {

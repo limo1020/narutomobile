@@ -117,8 +117,8 @@ private val BlueDark = createDarkColorScheme(
     onPrimaryContainer = Color(0xFFDBEAFE)
 )
 
-/** 可选主题风格；DEFAULT 是暖石色 + 蓝，SEMI_DESIGN 取 Semi Design 的冷灰 + 品牌蓝 */
-enum class ThemeStyle { DEFAULT, SEMI_DESIGN }
+/** 可选主题风格；REFINED 使用冷灰表面、蓝灰操作色与更舒展的排版。 */
+enum class ThemeStyle { DEFAULT, SEMI_DESIGN, REFINED }
 
 // Semi Design 默认主题配色；色值取自 @douyinfe/semi-theme-default 的 _palette.scss / global.scss
 // （primary=blue-5 #0064FA，中性 grey 冷灰，暗色 palette 反转）
@@ -254,7 +254,7 @@ val LocalMaaPalette = staticCompositionLocalOf { LightMaaPalette }
 
 val LocalMaaStyleTokens = staticCompositionLocalOf { DefaultStyleTokens }
 
-val LocalThemeStyle = staticCompositionLocalOf { ThemeStyle.DEFAULT }
+val LocalThemeStyle = staticCompositionLocalOf { ThemeStyle.REFINED }
 
 /**
  * 套玻璃配色之前的不透明配色，供 [OpaqueTheme] 在弹窗里恢复；由 [MaaFwTheme] 下发
@@ -298,6 +298,7 @@ internal fun colorSchemeOf(style: ThemeStyle, dark: Boolean, pureBlack: Boolean 
     val scheme = when (style) {
         ThemeStyle.DEFAULT -> if (dark) BlueDark else BlueLight
         ThemeStyle.SEMI_DESIGN -> if (dark) SemiDark else SemiLight
+        ThemeStyle.REFINED -> if (dark) RefinedDark else RefinedLight
     }
     return if (dark && pureBlack) scheme.toPureBlack() else scheme
 }
@@ -324,11 +325,12 @@ private fun ColorScheme.toPureBlack(): ColorScheme = copy(
 private fun paletteOf(style: ThemeStyle, dark: Boolean): MaaPalette = when (style) {
     ThemeStyle.DEFAULT -> if (dark) DarkMaaPalette else LightMaaPalette
     ThemeStyle.SEMI_DESIGN -> if (dark) SemiDarkMaaPalette else SemiLightMaaPalette
+    ThemeStyle.REFINED -> if (dark) RefinedDarkPalette else RefinedLightPalette
 }
 
 @Composable
 fun MaaFwTheme(
-    themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
+    themeStyle: ThemeStyle = ThemeStyle.REFINED,
     darkTheme: Boolean = isSystemInDarkTheme(),
     /** 只在 [darkTheme] 时生效 */
     pureBlack: Boolean = false,
@@ -346,7 +348,7 @@ fun MaaFwTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = if (themeStyle == ThemeStyle.REFINED) RefinedTypography else Typography,
             shapes = shapesOf(styleTokens),
         ) {
             // 必须放在 MaterialTheme 里面：它会把 LocalIndication 换成 ripple()，放外层等于没设。

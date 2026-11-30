@@ -36,6 +36,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
@@ -68,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -92,13 +94,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.Diagnostic
-import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.domain.ThemeMode
+import com.aliothmoon.maafw.theme.MaaTheme
+import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.i18n.resolve
 import com.aliothmoon.maafw.overlay.OverlayController
 import com.aliothmoon.maafw.overlay.screensaver.ScreenSaverOverlayManager
-import com.aliothmoon.maafw.privileged.ShizukuInstallHelper
 import com.aliothmoon.maafw.privileged.SystemPermission
 import com.aliothmoon.maafw.privileged.SystemPermissionRequester
 import com.aliothmoon.maafw.schedule.ExactAlarmSettings
@@ -123,7 +125,6 @@ import com.aliothmoon.maafw.ui.components.MaaDiagnosticList
 import com.aliothmoon.maafw.ui.components.MaaMarkdownSheet
 import com.aliothmoon.maafw.ui.components.MaaPromptDialog
 import com.aliothmoon.maafw.ui.components.PiInstallDialog
-import com.aliothmoon.maafw.ui.components.ShizukuReadinessDialog
 import com.aliothmoon.maafw.ui.components.UpdatePromptDialog
 import com.aliothmoon.maafw.ui.components.clearFocusOnBlankTap
 import com.aliothmoon.maafw.ui.home.HomeScreen
@@ -248,6 +249,7 @@ fun AppRoot(
             resolution = resolution,
             markers = { previewMarkersState.value },
             fps = { gameFpsState.value },
+            targetFrameRate = state.previewFrameRate,
             surfaceEpoch = { previewSurfaceEpochState.value },
             // 不等 setFixedSize 那一轮：搬一次家要 50ms+ 才对上尺寸，期间遮罩会盖住刚回来的画面
             onSurfaceCreated = { previewSurfaceReady = true },
@@ -298,14 +300,7 @@ fun AppRoot(
         // 健康卡与保存后引导的修复入口：授权动作仍走 Session 那条路（先代授、不成再跳系统页）
         val fixScheduleIssue: (ScheduleHealthIssue) -> Unit = { issue ->
             when (issue) {
-                // Shizuku 没在跑只能去它自己的界面启动；Root 不可用多半是 su 还没给，代授一次
-                ScheduleHealthIssue.BACKEND_DOWN -> viewModel.onIntent(
-                    if (scheduleState.backend == RemoteBackend.SHIZUKU) {
-                        SessionIntent.OpenShizuku
-                    } else {
-                        SessionIntent.RequestRemoteAccess
-                    },
-                )
+                ScheduleHealthIssue.BACKEND_DOWN -> viewModel.onIntent(SessionIntent.RequestRemoteAccess)
                 ScheduleHealthIssue.BACKEND -> viewModel.onIntent(SessionIntent.RequestRemoteAccess)
                 ScheduleHealthIssue.BATTERY -> viewModel.onIntent(
                     SessionIntent.RequestSystemPermission(SystemPermission.BatteryWhitelist),
@@ -336,11 +331,6 @@ fun AppRoot(
                     is SessionEffect.ShowDiagnostics -> diagnosticsDialog = effect.diagnostics
 
                     is SessionEffect.ConfirmStart -> confirmStartDialog = effect
-
-                    // 拉起外部 Activity 要 Context，只能落在 Route 层
-                    SessionEffect.InstallShizuku -> ShizukuInstallHelper.installShizuku(context)
-                    SessionEffect.OpenShizuku -> ShizukuInstallHelper.openShizuku(context)
-
 
                     // 控制层挂在 WindowManager 上、跨 Activity 存活，由 Application 级单例持有
                     SessionEffect.ShowOverlay -> overlayController.show()
@@ -390,18 +380,6 @@ fun AppRoot(
             onDispose { scheduleLifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
-        // 未装/未启动/未授权时的引导；needsGuidance 为 false 时自身不渲染
-        ShizukuReadinessDialog(
-            readiness = state.shizukuReadiness,
-            onInstall = { viewModel.onIntent(SessionIntent.InstallShizuku) },
-            onOpenApp = { viewModel.onIntent(SessionIntent.OpenShizuku) },
-            onRequestAuth = { viewModel.onIntent(SessionIntent.RequestRemoteAccess) },
-            onDismiss = { viewModel.onIntent(SessionIntent.SkipShizukuCheck) },
-            onSwitchToRoot = { settingsViewModel.onIntent(SettingsIntent.SetBackend(RemoteBackend.ROOT)) },
-            isRequesting = state.remoteAccessGranting,
-        )
-
-        // 排在 Shizuku 引导之后才盖得住它：PI 没铺好之前，授不授权都无事可做
         PiInstallDialog(
             state = state.piInstallState,
             onRetry = { viewModel.onIntent(SessionIntent.ReinstallPi) },
@@ -475,57 +453,8 @@ fun AppRoot(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                Column {
-                    HorizontalDivider(
-                        thickness = MaaDesignTokens.Separator.thickness,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Surface(color = MaterialTheme.colorScheme.surface) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .height(BottomBarHeight)
-                                .selectableGroup(),
-                        ) {
-                            TopDestination.entries.forEachIndexed { index, destination ->
-                                val selected = pagerState.currentPage == index
-                                val tint = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .selectable(
-                                            selected = selected,
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = LocalIndication.current,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                scope.launch { pagerState.animateScrollToPage(index) }
-                                            },
-                                        ),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = if (selected) destination.filledIcon else destination.outlinedIcon,
-                                        contentDescription = stringResource(destination.labelRes),
-                                        tint = tint,
-                                    )
-                                    Spacer(Modifier.height(MaaDesignTokens.Spacing.xxs))
-                                    Text(
-                                        text = stringResource(destination.labelRes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tint,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                MainNavigationBar(pagerState.currentPage) { index ->
+                    scope.launch { pagerState.animateScrollToPage(index) }
                 }
             },
         ) { padding ->
@@ -548,6 +477,7 @@ fun AppRoot(
                         onIntent = viewModel::onIntent,
                         update = settingsState.update,
                         onSettingsIntent = settingsViewModel::onIntent,
+                        onOpenTasks = { scope.launch { pagerState.animateScrollToPage(TopDestination.Tasks.ordinal) } },
                         modifier = Modifier.fillMaxSize(),
                     )
                     TopDestination.Tasks -> TasksScreen(
@@ -769,7 +699,7 @@ fun AppRoot(
                 confirmText = stringResource(R.string.precheck_start_anyway),
                 onConfirm = {
                     confirmStartDialog = null
-                    viewModel.onIntent(SessionIntent.Start(acknowledged = confirm.acknowledged))
+                    viewModel.onIntent(SessionIntent.Start(acknowledged = confirm.acknowledged, startFromTask = confirm.startFromTask))
                 },
                 dismissText = stringResource(R.string.dialog_cancel),
                 onDismissRequest = { confirmStartDialog = null },
@@ -800,4 +730,71 @@ private fun openAppDetails(context: Context) {
         .setData(Uri.fromParts("package", context.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }.onFailure { Timber.w(it, "open app details failed") }
+}
+
+/** 四个主页面共用的导航，由宿主处理切页。 */
+@Composable
+internal fun MainNavigationBar(selectedPage: Int, onSelectPage: (Int) -> Unit) {
+    Column {
+        HorizontalDivider(
+            thickness = MaaDesignTokens.Separator.thickness,
+            color = MaterialTheme.colorScheme.outline,
+        )
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(if (MaaTheme.themeStyle == ThemeStyle.REFINED) 64.dp else BottomBarHeight)
+                    .selectableGroup(),
+            ) {
+                TopDestination.entries.forEachIndexed { index, destination ->
+                    val selected = selectedPage == index
+                    val tint = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .selectable(
+                                selected = selected,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = LocalIndication.current,
+                                role = Role.Tab,
+                                onClick = {
+                                    onSelectPage(index)
+                                },
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    Color.Transparent,
+                                )
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (selected)
+                                    destination.filledIcon else destination.outlinedIcon,
+                                contentDescription = stringResource(destination.labelRes),
+                                tint = tint,
+                            )
+                        }
+                        Spacer(Modifier.height(MaaDesignTokens.Spacing.xxs))
+                        Text(
+                            text = stringResource(destination.labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

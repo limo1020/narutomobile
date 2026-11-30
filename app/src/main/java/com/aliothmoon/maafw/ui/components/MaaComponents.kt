@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,14 +29,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -56,6 +57,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
@@ -65,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.semantics.Role
 import com.aliothmoon.maafw.domain.Diagnostic
 import com.aliothmoon.maafw.domain.DiagnosticSeverity
 import com.aliothmoon.maafw.i18n.asString
@@ -72,7 +77,9 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaIcons
 import com.aliothmoon.maafw.theme.MaaMotion
 import com.aliothmoon.maafw.theme.MaaTheme
+import com.aliothmoon.maafw.theme.LocalOpaqueColorScheme
 import com.aliothmoon.maafw.theme.MaaTone
+import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.ui.i18n.asUiText
 
 // 不依赖组合，提到文件级免得每次重组重建一整套 transition
@@ -104,8 +111,8 @@ fun MaaCard(
     initiallyExpanded: Boolean = true,
     /** 收起时贴着箭头展示的单行摘要；展开后隐藏——正文自己会说明当前选择 */
     summary: String? = null,
-    // 默认参数不能读 CompositionLocal；innerPadding 两风格同值，静态回落安全
-    contentPadding: PaddingValues = PaddingValues(MaaDesignTokens.Card.innerPadding),
+    // 分组内边距跟随当前主题。
+    contentPadding: PaddingValues = PaddingValues(MaaTheme.style.cardInnerPadding),
     /** 非空且变了就展开一次（设置搜索定位用）；不锁定，用户之后照样能收起 */
     revealToken: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -121,14 +128,17 @@ fun MaaCard(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = MaaTheme.style.cardElevation),
-        border = BorderStroke(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outline),
+        border = if (MaaTheme.themeStyle == ThemeStyle.REFINED) null else
+            BorderStroke(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outline),
     ) {
         CompositionLocalProvider(
             LocalCardRowBleed provides contentPadding.calculateStartPadding(LayoutDirection.Ltr),
         ) {
             Column(
                 modifier = Modifier.padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (MaaTheme.themeStyle == ThemeStyle.REFINED) MaaDesignTokens.Spacing.md else MaaDesignTokens.Spacing.sm,
+                ),
             ) {
                 // 动画状态放在 chevron 内部：不可折叠的卡片压根不组合它，也就不必付一个
                 // Animatable 与常驻协程（全仓 24 个调用点里只有 8 个可折叠）
@@ -288,15 +298,7 @@ fun MaaLabeledControlRow(
     }
 }
 
-/**
- * 按钮的统一形状：走 `MaaTheme.style.radii.button`
- *
- * M3 的 `Button` 默认形状取自它自己的 token（`CornerFull` → 胶囊），**不经过主题的 `Shapes`**，
- * 所以换主题风格也压不到它。全仓的按钮一律走这两个 wrapper，别直接用 M3 的
- *
- * 只包了形状的**默认值**，其余参数原样透传：颜色与内边距按场景各不相同，包死反而要再开一堆口子。
- * [shape] 仍可覆盖，但只在「要跟旁边的输入框或卡片对齐」时才该覆盖，且写清理由
- */
+/** 统一按钮形状、语义、最小触控区和按压反馈；颜色与内边距由场景传入。 */
 @Composable
 fun MaaButton(
     onClick: () -> Unit,
@@ -307,15 +309,7 @@ fun MaaButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = shape,
-        colors = colors,
-        contentPadding = contentPadding,
-        content = content,
-    )
+    MaaButtonSurface(onClick, modifier, enabled, shape, colors, null, contentPadding, content)
 }
 
 @Composable
@@ -329,16 +323,50 @@ fun MaaOutlinedButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
+    MaaButtonSurface(onClick, modifier, enabled, shape, colors, border, contentPadding, content)
+}
+
+/** 不借用窗口级的原生 ripple；按压层、缩放与取消均归当前按钮所有。 */
+@Composable
+private fun MaaButtonSurface(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    shape: Shape,
+    colors: ButtonColors,
+    border: BorderStroke?,
+    contentPadding: PaddingValues,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val container = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val foreground = if (enabled) colors.contentColor else colors.disabledContentColor
+    Surface(
+        modifier = modifier.minimumInteractiveComponentSize()
+            .maaButtonFeedback(source, enabled)
+            .clip(shape)
+            .clickable(
+                interactionSource = source,
+                indication = MaaPressIndication(shape),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         shape = shape,
-        colors = colors,
+        color = container,
+        contentColor = foreground,
         border = border,
-        contentPadding = contentPadding,
-        content = content,
-    )
+    ) {
+        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+            Row(
+                Modifier.defaultMinSize(minWidth = ButtonDefaults.MinWidth, minHeight = ButtonDefaults.MinHeight)
+                    .padding(contentPadding),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
 }
 
 /**
@@ -355,21 +383,43 @@ fun MaaSemanticOutlinedButton(
     enabled: Boolean = true,
     contentAlpha: Float = 0.82f,
     borderAlpha: Float = 0.45f,
+    filled: Boolean = false,
     shape: Shape = RoundedCornerShape(MaaTheme.style.radii.button),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val background = (LocalOpaqueColorScheme.current ?: MaterialTheme.colorScheme).surface
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val ink = remember(semantic, contentAlpha, background, onSurface) {
+        val initial = semantic.copy(alpha = contentAlpha).compositeOver(background)
+        fun contrast(color: Color): Float {
+            val a = color.luminance()
+            val b = background.luminance()
+            return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+        }
+        // 保留原语义色，在必要时才向正文色收紧；透明壁纸上也有稳定的按钮底色。
+        if (contrast(initial) >= 5f) initial else {
+            var low = 0f
+            var high = 1f
+            repeat(10) {
+                val mid = (low + high) / 2f
+                if (contrast(lerp(initial, onSurface, mid)) >= 5f) high = mid else low = mid
+            }
+            lerp(initial, onSurface, high)
+        }
+    }
     MaaOutlinedButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         shape = shape,
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = semantic.copy(alpha = contentAlpha),
+            contentColor = if (filled) background else ink,
+            containerColor = if (filled) semantic else background.copy(alpha = 0.96f),
         ),
         border = BorderStroke(
             MaaDesignTokens.Border.selected,
-            semantic.copy(alpha = borderAlpha),
+            semantic.copy(alpha = if (filled) 1f else borderAlpha),
         ),
         contentPadding = contentPadding,
         content = content,

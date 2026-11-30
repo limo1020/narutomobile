@@ -1,0 +1,119 @@
+[
+  {
+    "action_details": {
+      "action": "Custom",
+      "action_id": 500000001,
+      "box": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "detail": {},
+      "name": "guard_loop",
+      "success": false
+    },
+    "focus": null,
+    "name": "guard_loop",
+    "node_details": {
+      "action_id": 500000001,
+      "completed": false,
+      "name": "guard_loop",
+      "node_id": 300000001,
+      "reco_id": 400000001
+    },
+    "node_id": 300000001,
+    "reco_details": {
+      "algorithm": "DirectHit",
+      "box": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "detail": null,
+      "name": "guard_loop",
+      "reco_id": 400000001
+    },
+    "task_id": 200000001,
+    "msg": "PipelineNode.Failed"
+  },
+  {
+    "action_details": {
+      "action": "Custom",
+      "action_id": 500000002,
+      "box": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "detail": {},
+      "name": "guard_loop",
+      "success": false
+    },
+    "focus": null,
+    "name": "guard_loop",
+    "node_details": {
+      "action_id": 500000002,
+      "completed": false,
+      "name": "guard_loop",
+      "node_id": 300000002,
+      "reco_id": 400000002
+    },
+    "node_id": 300000002,
+    "reco_details": {
+      "algorithm": "DirectHit",
+      "box": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "detail": null,
+      "name": "guard_loop",
+      "reco_id": 400000002
+    },
+    "task_id": 200000001,
+    "msg": "PipelineNode.Failed"
+  },
+  {
+    "action_details": {
+      "action": "Custom",
+      "action_id": 500000003,
+      "box": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "detail": {},
+      "name": "guard_loop",
+      "success": false
+    },
+    "focus": null,
+    "name": "guard_loop",
+    "node_details": {
+      "action_id": 500000003,
+      "completed": false,
+      "name": "guard_loop",
+      "node_id": 300000003,
+      "reco_id": 400000003
+    },
+    "node_id": 300000003,
+    "reco_details": {
+      "algorithm": "DirectHit",
+      "box": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "detail": null,
+      "name": "guard_loop",
+      "reco_id": 400000003
+    },
+    "task_id": 200000001,
+    "msg": "PipelineNode.Failed"
+  }
+]

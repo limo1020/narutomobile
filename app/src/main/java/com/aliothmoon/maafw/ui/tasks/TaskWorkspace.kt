@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,10 +23,10 @@ import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.ResolvedRunConfiguration
 import com.aliothmoon.maafw.project.ProjectState
 import com.aliothmoon.maafw.runner.RunLogSnapshot
+import com.aliothmoon.maafw.runner.isBusy
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
-import com.aliothmoon.maafw.theme.MaaMotion
 import com.aliothmoon.maafw.ui.components.MaaEmptyState
 
 /**
@@ -52,6 +52,7 @@ internal fun TaskWorkspace(
     var editingTaskInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
     var showConfigSheet by rememberSaveable { mutableStateOf(false) }
     var showRunLog by rememberSaveable { mutableStateOf(false) }
+    var problemRequest by rememberSaveable { mutableIntStateOf(0) }
     val logOpen = showLogToggle && showRunLog
 
     Column(
@@ -69,28 +70,30 @@ internal fun TaskWorkspace(
         )
 
         if (showLogToggle) {
+            RunStatusCard(runner = state.runner, onShowProblems = {
+                problemRequest++
+                showRunLog = true
+            })
+        }
+
+        if (showLogToggle) {
             AnimatedContent(
                 targetState = logOpen,
                 transitionSpec = {
-                    val opening = targetState
-                    val enter = fadeIn(
-                        tween(FadeInMillis, FadeInDelayMillis, MaaMotion.EmphasizedDecelerate),
-                    ) + slideInVertically(
-                        tween(FadeInMillis, FadeInDelayMillis, MaaMotion.EmphasizedDecelerate),
-                    ) { if (opening) -it / SlideFraction else it / SlideFraction }
-                    val exit = fadeOut(
-                        tween(FadeOutMillis, easing = MaaMotion.EmphasizedAccelerate),
-                    )
-                    enter.togetherWith(exit)
+                    fadeIn(tween(140)).togetherWith(fadeOut(tween(100)))
                 },
                 label = "tasksBody",
                 modifier = Modifier.weight(1f),
             ) { open ->
                 TaskWorkspaceBody(
                     logOpen = open,
+                    running = state.runner.phase.isBusy,
+                    canStart = state.canStart,
                     active = active,
                     locked = locked,
                     runLog = runLog,
+                    logBackgroundOpacity = state.logBackgroundOpacity,
+                    problemRequest = problemRequest,
                     onExportLogs = onExportLogs,
                     onIntent = onIntent,
                     onRequestAddTasks = { showAddTasks = true },
@@ -100,9 +103,13 @@ internal fun TaskWorkspace(
         } else {
             TaskWorkspaceBody(
                 logOpen = false,
+                running = state.runner.phase.isBusy,
+                canStart = state.canStart,
                 active = active,
                 locked = locked,
                 runLog = runLog,
+                logBackgroundOpacity = state.logBackgroundOpacity,
+                problemRequest = problemRequest,
                 onExportLogs = onExportLogs,
                 onIntent = onIntent,
                 onRequestAddTasks = { showAddTasks = true },
@@ -166,9 +173,13 @@ internal fun TaskWorkspace(
 @Composable
 private fun TaskWorkspaceBody(
     logOpen: Boolean,
+    running: Boolean,
+    canStart: Boolean,
     active: ResolvedRunConfiguration?,
     locked: Boolean,
     runLog: () -> RunLogSnapshot,
+    logBackgroundOpacity: Int,
+    problemRequest: Int,
     onExportLogs: () -> Unit,
     onIntent: (SessionIntent) -> Unit,
     onRequestAddTasks: () -> Unit,
@@ -178,6 +189,9 @@ private fun TaskWorkspaceBody(
     when {
         logOpen -> RunLogPanel(
             entries = runLog,
+            running = running,
+            backgroundOpacity = logBackgroundOpacity,
+            problemRequest = problemRequest,
             onExport = onExportLogs,
             onClear = { onIntent(SessionIntent.ClearRunLog) },
             modifier = modifier.fillMaxSize(),
@@ -193,6 +207,7 @@ private fun TaskWorkspaceBody(
         else -> TaskList(
             active = active,
             locked = locked,
+            canStart = canStart,
             onIntent = onIntent,
             onRequestAddTasks = onRequestAddTasks,
             onEditTask = onEditTask,
@@ -200,8 +215,3 @@ private fun TaskWorkspaceBody(
         )
     }
 }
-
-private const val SlideFraction = 6
-private const val FadeOutMillis = 120
-private const val FadeInDelayMillis = 80
-private const val FadeInMillis = MaaMotion.DURATION_MEDIUM - FadeInDelayMillis

@@ -8,6 +8,7 @@ import com.aliothmoon.maafw.i18n.uiTextOf
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /**
@@ -91,7 +92,7 @@ class RunLogComposer {
         lastKind = composed.kind
         lastText = composed.text
 
-        return RunLogEntry(id, atMillis, composed.kind, composed.text, composed.detail)
+        return RunLogEntry(id, atMillis, composed.kind, composed.text, composed.detail, composed.task)
     }
 
     /**
@@ -146,6 +147,12 @@ class RunLogComposer {
         // 停止时框架投递的空任务（Tasker::post_stop），不是用户的任务；
         // 它的开始 / 完成会套上当前任务名，在末尾多出一对「开始 / 完成」
         if (event.message in TASK_MESSAGES && details.string("entry") == STOP_MARK_ENTRY) return null
+        if (event.message in TASK_MESSAGES) {
+            if ((details?.get("internal_recovery") as? JsonPrimitive)?.booleanOrNull == true) return null
+            if (event.message != TASK_STARTING &&
+                (details?.get("runner_managed") as? JsonPrimitive)?.booleanOrNull == true
+            ) return null
+        }
 
         return when (event.message) {
             CONTROLLER_STARTING, CONTROLLER_SUCCEEDED, CONTROLLER_FAILED -> {
@@ -187,21 +194,31 @@ class RunLogComposer {
 
             TASK_STARTING -> {
                 taskStartedAt = atMillis
+                val label = context.taskLabel(details)
                 Composed(
                     RunLogKind.Info,
-                    uiTextOf(R.string.run_log_task_starting, context.taskLabel(details)),
+                    uiTextOf(R.string.run_log_task_starting, label),
+                    task = RunLogTaskMark(RunLogTaskEdge.Start, label),
                 )
             }
 
             TASK_SUCCEEDED -> Composed(
                 RunLogKind.Success,
                 withElapsed(uiTextOf(R.string.run_log_task_succeeded, context.taskLabel(details)), atMillis),
+                task = RunLogTaskMark(RunLogTaskEdge.Succeeded, context.taskLabel(details)),
             )
 
             TASK_FAILED -> Composed(
                 RunLogKind.Error,
                 withElapsed(uiTextOf(R.string.run_log_task_failed, context.taskLabel(details)), atMillis),
                 event.details,
+                RunLogTaskMark(RunLogTaskEdge.Failed, context.taskLabel(details)),
+            )
+
+            TASK_CANCELLED -> Composed(
+                RunLogKind.Info,
+                withElapsed(uiTextOf(R.string.run_log_task_cancelled, context.taskLabel(details)), atMillis),
+                task = RunLogTaskMark(RunLogTaskEdge.Cancelled, context.taskLabel(details)),
             )
 
             else -> null
@@ -222,6 +239,7 @@ class RunLogComposer {
         val kind: RunLogKind,
         val text: UiText,
         val detail: String? = null,
+        val task: RunLogTaskMark? = null,
     )
 
     private companion object {
@@ -234,10 +252,11 @@ class RunLogComposer {
         const val TASK_STARTING = "Tasker.Task.Starting"
         const val TASK_SUCCEEDED = "Tasker.Task.Succeeded"
         const val TASK_FAILED = "Tasker.Task.Failed"
+        const val TASK_CANCELLED = "Tasker.Task.Cancelled"
 
         /** MaaFramework `Tasker.cpp` 里 post_stop 的 kStopEntry */
         const val STOP_MARK_ENTRY = "MaaTaskerPostStop"
-        val TASK_MESSAGES = setOf(TASK_STARTING, TASK_SUCCEEDED, TASK_FAILED)
+        val TASK_MESSAGES = setOf(TASK_STARTING, TASK_SUCCEEDED, TASK_FAILED, TASK_CANCELLED)
 
         const val AGENT_FLOOD_WINDOW_MS = 2_000L
         const val AGENT_FLOOD_THRESHOLD = 15

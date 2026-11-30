@@ -5,4 +5,5 @@
 <full-backup-content>
     <!-- 录制的解锁手势等价于锁屏凭证，且按本机屏幕录制，不进备份 -->
     <exclude domain="file" path="unlock/" />
+    <exclude domain="sharedpref" path="man_adb_identity.xml" />
 </full-backup-content>

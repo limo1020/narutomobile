@@ -58,20 +58,22 @@ fun WallpaperHost(
     content: @Composable () -> Unit,
 ) {
     val base = MaterialTheme.colorScheme
+    val refined = MaaTheme.themeStyle == ThemeStyle.REFINED
+    val effectiveSettings = if (refined) settings.copy(scrim = maxOf(settings.scrim, 88), blur = 0) else settings
     val reduceMotion = rememberReduceMotion()
     val backdrop: (@Composable () -> Unit)? = image?.let {
-        remember(it, settings, base.background, reduceMotion, parallax) {
+        remember(it, effectiveSettings, base.background, reduceMotion, parallax, refined) {
             @Composable {
                 WallpaperLayer(
                     image = it,
-                    settings = settings,
+                    settings = effectiveSettings,
                     baseColor = base.background,
-                    parallax = parallax.takeUnless { reduceMotion },
+                    parallax = parallax.takeUnless { reduceMotion || refined },
                 )
             }
         }
     }
-    val scheme = if (image != null) remember(base) { base.toGlass() } else base
+    val scheme = if (image != null) remember(base, refined) { base.toGlass(if (refined) 0.98f else GLASS_SURFACE_ALPHA) } else base
     // 半透明卡片底下的投影会从卡面透出来一团灰，有背景时一律压平，靠描边分层
     val style = MaaTheme.style.let { if (image != null) it.copy(cardElevation = 0.dp) else it }
     Box(Modifier.fillMaxSize()) {

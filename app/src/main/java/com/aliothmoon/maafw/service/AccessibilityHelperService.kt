@@ -71,13 +71,14 @@ class AccessibilityHelperService : AccessibilityService() {
         val wanted = onVolumeUpDownPressed.get() != null
         if (!wanted) resetCombo()
         val info = serviceInfo ?: return
-        val filtering = info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
-        if (filtering == wanted) return
-        info.flags = if (wanted) {
-            info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        val base = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        val desired = if (wanted) {
+            base or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         } else {
-            info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+            base and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
         }
+        if (info.flags == desired) return
+        info.flags = desired
         serviceInfo = info
         Timber.d("Key event filtering %s", if (wanted) "on" else "off")
     }

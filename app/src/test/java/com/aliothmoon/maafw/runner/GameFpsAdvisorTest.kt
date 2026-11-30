@@ -6,6 +6,37 @@ import org.junit.Test
 
 class GameFpsAdvisorTest {
 
+    @Test
+    fun `selected thirty fps stays healthy despite small fluctuations`() {
+        val advisor = GameFpsAdvisor(targetFrameRate = 30)
+        repeat(90) { assertNull(advisor.onSample(if (it % 3 == 0) 28f else 30f)) }
+    }
+
+    @Test
+    fun `thirty fps target still warns for sustained real slowdown`() {
+        val advisor = GameFpsAdvisor(targetFrameRate = 30)
+        var advice: GameFpsAdvisor.Advice? = null
+        repeat(15) { advice = advisor.onSample(12f) ?: advice }
+        assertEquals(GameFpsAdvisor.Level.LOW, advice!!.level)
+    }
+
+    @Test
+    fun `high display targets allow sixty fps games`() {
+        for (target in listOf(90, 120)) {
+            val advisor = GameFpsAdvisor(targetFrameRate = target)
+            repeat(30) { assertNull(advisor.onSample(60f)) }
+        }
+    }
+
+    @Test
+    fun `non finite readings are not frame samples`() {
+        val advisor = GameFpsAdvisor(targetFrameRate = 30)
+        repeat(30) { assertNull(advisor.onSample(Float.NaN)) }
+        repeat(30) { assertNull(advisor.onSample(Float.POSITIVE_INFINITY)) }
+        repeat(14) { assertNull(advisor.onSample(10f)) }
+        assertEquals(GameFpsAdvisor.Level.LOW, advisor.onSample(10f)!!.level)
+    }
+
     private fun samples(lowCount: Int, highFps: Float = 60f): List<Float> =
         List(GameFpsAdvisor.DEFAULT_WINDOW_SIZE) { index ->
             if (index < lowCount) 25f else highFps

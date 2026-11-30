@@ -194,6 +194,8 @@ data class MaaStyleTokens(
     val cardElevation: Dp,
     val dragElevation: Dp = 6.dp,
     val cardInnerPadding: Dp = 16.dp,
+    val pagePadding: Dp = 16.dp,
+    val sectionSpacing: Dp = 12.dp,
 )
 
 val DefaultStyleTokens = MaaStyleTokens(
@@ -223,7 +225,16 @@ val SemiStyleTokens = MaaStyleTokens(
     cardElevation = 0.dp,
 )
 
+val RefinedStyleTokens = MaaStyleTokens(
+    radii = MaaRadii(card = 12.dp, button = 8.dp, inner = 6.dp, segment = 4.dp, large = 16.dp),
+    cardElevation = 0.dp,
+    cardInnerPadding = 20.dp,
+    pagePadding = 20.dp,
+    sectionSpacing = 16.dp,
+)
+
 fun styleTokensOf(style: ThemeStyle): MaaStyleTokens = when (style) {
     ThemeStyle.DEFAULT -> DefaultStyleTokens
     ThemeStyle.SEMI_DESIGN -> SemiStyleTokens
+    ThemeStyle.REFINED -> RefinedStyleTokens
 }

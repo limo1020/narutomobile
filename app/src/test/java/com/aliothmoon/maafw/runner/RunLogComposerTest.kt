@@ -27,7 +27,8 @@ class RunLogComposerTest {
     @Test
     fun `task messages become sentences with the running task name`() {
         assertEquals(
-            RunLogEntry(1, 0, RunLogKind.Info, UiText.Resource(R.string.run_log_task_starting, listOf("启动应用"))),
+            RunLogEntry(1, 0, RunLogKind.Info, UiText.Resource(R.string.run_log_task_starting, listOf("启动应用")),
+                task = RunLogTaskMark(RunLogTaskEdge.Start, "启动应用")),
             callback("Tasker.Task.Starting", """{"entry":"Start"}"""),
         )
         assertEquals(RunLogKind.Success, callback("Tasker.Task.Succeeded")?.kind)
@@ -368,4 +369,31 @@ class RunLogComposerTest {
         const val AGENT_THRESHOLD = 15
         const val AGENT_WINDOW_MS = 2_000L
     }
+    @Test
+    fun `native completion cannot overwrite the managed task result`() {
+        assertNull(callback("Tasker.Task.Succeeded", """{"entry":"Group","runner_managed":true}"""))
+        assertNull(callback("Tasker.Task.Failed", """{"entry":"Group","runner_managed":true}"""))
+        assertEquals(RunLogKind.Error, callback("Tasker.Task.Failed", """{"entry":"Group"}""")?.kind)
+    }
+
+    @Test
+    fun `internal recovery does not create task rows or reset the elapsed clock`() {
+        compose(RunnerEvent.Callback("Tasker.Task.Starting", """{"entry":"Group","runner_managed":true}"""), atMillis = 1000)
+        assertNull(compose(RunnerEvent.Callback("Tasker.Task.Starting", """{"entry":"back_main_screen_and_stop","internal_recovery":true}"""), atMillis = 5000))
+        assertNull(callback("Tasker.Task.Succeeded", """{"entry":"man_recovery_verify_home","internal_recovery":true}"""))
+        val done = compose(RunnerEvent.Callback("Tasker.Task.Failed", """{"entry":"Group"}"""), atMillis = 7000)
+        assertEquals(UiText.Resource(R.string.run_log_task_elapsed, listOf(
+            UiText.Resource(R.string.run_log_task_failed, listOf("启动应用")),
+            UiText.Resource(R.string.run_log_elapsed_s, listOf(6L)),
+        )), done?.text)
+    }
+
+    @Test
+    fun `manual stop is shown as a stopped task`() {
+        val stopped = callback("Tasker.Task.Cancelled", """{"entry":"Group"}""")
+        assertEquals(RunLogKind.Info, stopped?.kind)
+        assertEquals(UiText.Resource(R.string.run_log_task_cancelled, listOf("启动应用")), stopped?.text)
+        assertEquals(RunLogTaskMark(RunLogTaskEdge.Cancelled, "启动应用"), stopped?.task)
+    }
+
 }

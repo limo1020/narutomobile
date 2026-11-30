@@ -114,8 +114,9 @@ class RunLauncher(
         steps: RunStepSink? = null,
         signals: RunSignals = RunSignals(),
         progress: RunProgress = RunProgress { _, _ -> },
+        startFromTaskInstanceId: String? = null,
     ): RunLaunchResult =
-        dispatch(trigger, acknowledged, configurationId, requestId, force, steps, signals, progress)
+        dispatch(trigger, acknowledged, configurationId, requestId, force, steps, signals, progress, startFromTaskInstanceId)
             .also { logOutcome(trigger, configurationId, it) }
 
     private suspend fun dispatch(
@@ -127,12 +128,15 @@ class RunLauncher(
         steps: RunStepSink?,
         signals: RunSignals,
         progress: RunProgress,
+        startFromTaskInstanceId: String?,
     ): RunLaunchResult {
         if (!gate.tryLock()) {
             return RunLaunchResult.Blocked(uiTextOf(R.string.msg_launch_in_progress))
         }
         val engaged = ArrayDeque<Release>()
         try {
+            // 等上一轮完成收尾，再接受新一轮。
+            if (!force && !runnerPort.state.value.phase.isBusy) settling.get()?.join()
             if (requestId != null && requestId in handled) {
                 Timber.i("duplicate run request, skipping: %s", requestId.value)
                 return RunLaunchResult.DuplicateRequest
@@ -152,9 +156,11 @@ class RunLauncher(
                 configurationId,
                 clientVersion = BuildConfig.VERSION_NAME,
                 clientLanguage = AppLocales.currentProjectTag(),
+                startFromTaskInstanceId = startFromTaskInstanceId,
             )
             val plan = when (built) {
                 RunPlanResult.NoExecutableTasks -> return RunLaunchResult.NoExecutableTasks
+                RunPlanResult.StartTaskUnavailable -> return RunLaunchResult.Rejected(uiTextOf(R.string.runner_resume_unavailable))
                 is RunPlanResult.Invalid -> return RunLaunchResult.Invalid(built.diagnostics)
                 is RunPlanResult.Success -> built.plan
             }
@@ -163,7 +169,6 @@ class RunLauncher(
             runPrechecks(ctx)?.let { return it }
 
             if (force) preemptRunning()
-
             engage(Anchor.BeforeDispatch, ctx, engaged, steps)?.let { halt ->
                 finalize(engaged, halt.cause)
                 return RunLaunchResult.Blocked(halt.reason, halt.cause.error)

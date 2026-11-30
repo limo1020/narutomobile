@@ -44,6 +44,20 @@ class RunSessionLogStoreTest {
         File(logDir, "run").listFiles()?.toList().orEmpty()
 
     @Test
+    fun `task marks survive export and reload including cancellation`() = runBlocking {
+        val writer = checkNotNull(store.open(START, listOf("组织")))
+        val lines = listOf(
+            RunSessionRecord.Line(START + 1, RunLogKind.Info, "开始", task = RunLogTaskMark(RunLogTaskEdge.Start, "组织")),
+            RunSessionRecord.Line(START + 2, RunLogKind.Info, "已停止", task = RunLogTaskMark(RunLogTaskEdge.Cancelled, "组织")),
+        )
+        writer.write(lines)
+        writer.close()
+        val reloaded = store.read(sessionFiles().single().name).filterIsInstance<RunSessionRecord.Line>()
+        assertEquals(lines, reloaded)
+        assertEquals(RunLogTaskStatus.Interrupted, groupRunLog(reloaded).single().status(false, true))
+    }
+
+    @Test
     fun `a session round trips through the file`() = runBlocking {
         val writer = checkNotNull(store.open(START, listOf("清体力", "签到")))
         writer.write(

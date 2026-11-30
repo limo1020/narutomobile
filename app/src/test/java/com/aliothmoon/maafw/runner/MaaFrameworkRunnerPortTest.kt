@@ -103,6 +103,9 @@ class MaaFrameworkRunnerPortTest {
         saveOnError: () -> Boolean = { true },
         resolutionPreset: () -> ResolutionPreset = { ResolutionPresets.builtIn.first() },
         debugMode: () -> Boolean = { false },
+        previewFrameRate: () -> Int = { 30 },
+        recoverAfterFailure: () -> Boolean = { true },
+        taskTimeoutMinutes: () -> Int = { 30 },
     ): Pair<MaaFrameworkRunnerPort, FakePrivilegedServicePort> {
         val installer = mockk<PiInstaller>()
         every { installer.installedDir() } returns temp.newFolder("pi")
@@ -112,6 +115,9 @@ class MaaFrameworkRunnerPortTest {
             nativeLibraryDir = "/lib",
             runMode = { RunMode.BACKGROUND },
             resolutionPreset = resolutionPreset,
+            previewFrameRate = previewFrameRate,
+            recoverAfterFailure = recoverAfterFailure,
+            taskTimeoutMinutes = taskTimeoutMinutes,
             debugMode = debugMode,
             saveOnError = saveOnError,
             scope = scope.backgroundScope,
@@ -121,6 +127,20 @@ class MaaFrameworkRunnerPortTest {
         // JVM 单测构造不了 AIDL Stub；本文件只测 phase，不测回调转发
         runner.bindRunnerCallback = { _, _ -> }
         return runner to servicePort
+    }
+
+    @Test
+    fun `selected frame rate is read when starting and applied before creating the display`() = runTest(dispatcher) {
+        var selectedRate = 30
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service, previewFrameRate = { selectedRate })
+        selectedRate = 120
+
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan(), "fps"))
+        advanceUntilIdle()
+
+        assertEquals(120, service.requestedPreviewFrameRate)
+        assertEquals(120, service.previewFrameRateAtDisplayStart)
     }
 
     @Test
@@ -374,4 +394,143 @@ class MaaFrameworkRunnerPortTest {
         assertEquals(RunnerPhase.Idle, runner.state.value.phase)
         assertEquals(listOf("e1"), events.filter { it.event is RunnerEvent.ExecutionFinished }.map { it.executionId })
     }
+
+    private fun resumablePlan() = twoTaskPlan().copy(
+        tasks = twoTaskPlan().tasks.mapIndexed { index, task -> task.copy(instanceId = "task-" + index) },
+    )
+
+    @Test
+    fun `cancelled task keeps its exact restart instance`() = runTest(dispatcher) {
+        val (runner, _) = port(this)
+        val (callbacks, _) = recordCallbacks(runner)
+        val plan = resumablePlan()
+        runner.start(plan, "resume")
+        val callback = callbacks.single()
+        callback.onTaskStarted("领取奖励", 1, 2)
+        callback.onTaskFinished("领取奖励", false, null, true)
+        callback.onFinished(RunOutcome.CANCELLED, null)
+        assertEquals(plan.resumePointAt(1), runner.state.value.resumePoint)
+        assertEquals(RunnerPhase.Idle, runner.state.value.phase)
+    }
+
+    @Test
+    fun `cancellation between tasks resumes the next unfinished task`() = runTest(dispatcher) {
+        val (runner, _) = port(this)
+        val (callbacks, _) = recordCallbacks(runner)
+        val plan = resumablePlan()
+        runner.start(plan, "boundary")
+        val callback = callbacks.single()
+        callback.onTaskStarted("启动游戏", 0, 2)
+        callback.onTaskFinished("启动游戏", true, null, false)
+        callback.onFinished(RunOutcome.CANCELLED, null)
+        assertEquals(plan.resumePointAt(1), runner.state.value.resumePoint)
+    }
+
+    @Test
+    fun `completed run clears the restart point`() = runTest(dispatcher) {
+        val (runner, _) = port(this)
+        val (callbacks, _) = recordCallbacks(runner)
+        runner.start(resumablePlan(), "complete")
+        val callback = callbacks.single()
+        callback.onTaskStarted("领取奖励", 1, 2)
+        callback.onTaskFinished("领取奖励", true, null, false)
+        callback.onFinished(RunOutcome.COMPLETED, null)
+        assertEquals(null, runner.state.value.resumePoint)
+    }
+
+    @Test
+    fun `late callback cannot replace the new run restart point`() = runTest(dispatcher) {
+        val (runner, _) = port(this)
+        val (callbacks, _) = recordCallbacks(runner)
+        val plan = resumablePlan()
+        runner.start(plan, "old")
+        callbacks[0].onTaskStarted("启动游戏", 0, 2)
+        callbacks[0].onFinished(RunOutcome.CANCELLED, null)
+        runner.start(plan, "new")
+        callbacks[1].onTaskStarted("领取奖励", 1, 2)
+        callbacks[0].onTaskStarted("启动游戏", 0, 2)
+        assertEquals(plan.resumePointAt(1), runner.state.value.resumePoint)
+    }
+
+
+    @Test
+    fun `failure policy is frozen in the binder payload for each run`() = runTest(dispatcher) {
+        var automatic = false
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service, recoverAfterFailure = { automatic })
+        val (callbacks, _) = recordCallbacks(runner)
+        runner.start(plan(), "manual-policy")
+        advanceUntilIdle()
+        assertFalse(runPlanWireJson.decodeFromString<RunPlanPayload>(service.lastRunPlanJson!!).recoverAfterFailure)
+        callbacks.single().onFinished(RunOutcome.COMPLETED, null)
+        automatic = true
+        runner.start(plan(), "auto-policy")
+        advanceUntilIdle()
+        assertTrue(runPlanWireJson.decodeFromString<RunPlanPayload>(service.lastRunPlanJson!!).recoverAfterFailure)
+    }
+
+    @Test
+    fun `recovery logs preserve the failed task and hide native cleanup completions`() = runTest(dispatcher) {
+        val (runner, _) = port(this)
+        val (callbacks, events) = recordCallbacks(runner)
+        runner.start(resumablePlan(), "recovery-logs")
+        val callback = callbacks.single()
+        callback.onTaskStarted("领取奖励", 1, 2)
+        callback.onEvent("Tasker.Task.Starting", """{"entry":"Reward","runner_managed":true}""")
+        callback.onEvent("Tasker.Task.Succeeded", """{"entry":"Reward","runner_managed":true}""")
+        callback.onTaskFinished("领取奖励", false, "invalid(0)", false)
+        callback.onEvent("Tasker.Task.Starting", """{"entry":"back_main_screen_and_stop","runner_managed":true,"internal_recovery":true}""")
+        callback.onEvent("Tasker.Task.Succeeded", """{"entry":"man_recovery_verify_home","runner_managed":true,"internal_recovery":true}""")
+        callback.onEvent("Node.Action.Starting", """{"focus":{"Node.Action.Starting":"已确认回到主页，继续后续任务"}}""")
+        val composer = RunLogComposer()
+        val rows = events.mapIndexedNotNull { index, envelope -> composer.compose(
+            envelope.event, index.toLong(), index * 1000L, RunLogContext(currentTaskName = envelope.taskLabel),
+        ) }
+        assertEquals(1, rows.count { it.kind == RunLogKind.Error })
+        assertEquals(0, rows.count { it.kind == RunLogKind.Success })
+        assertEquals(RunLogKind.Focus, rows.last().kind)
+        // The original native callback still reaches telemetry, including its diagnostic fields.
+        assertTrue(events.any { (it.event as? RunnerEvent.Callback)?.details?.contains("internal_recovery") == true })
+    }
+
+    @Test
+    fun `manual stop callback produces a stopped sentence`() = runTest(dispatcher) {
+        val (runner, _) = port(this)
+        val (callbacks, events) = recordCallbacks(runner)
+        runner.start(resumablePlan(), "stop-logs")
+        callbacks.single().onTaskStarted("启动游戏", 0, 2)
+        callbacks.single().onTaskFinished("启动游戏", false, "stopped", true)
+        val finalCallback = events.mapNotNull { it.event as? RunnerEvent.Callback }.last()
+        assertEquals("Tasker.Task.Cancelled", finalCallback.message)
+    }
+
+    @Test
+    fun `every task receives the frozen timeout setting`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service, taskTimeoutMinutes = { 60 })
+        recordCallbacks(runner)
+        runner.start(resumablePlan(), "timeout-policy")
+        advanceUntilIdle()
+        val payload = runPlanWireJson.decodeFromString<RunPlanPayload>(service.lastRunPlanJson!!)
+        assertEquals(60, payload.taskTimeoutMinutes)
+        assertEquals(2, payload.tasks.size)
+    }
+
+    @Test
+    fun `partial start home preparation crosses the process boundary without becoming a user task`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service)
+        recordCallbacks(runner)
+        runner.start(resumablePlan().copy(
+            prepareGameBeforeStart = true,
+            startPreparation = RuntimeTask("火影启动", "start_up", emptyList()),
+        ), "selected-start")
+        advanceUntilIdle()
+        val payload = runPlanWireJson.decodeFromString<RunPlanPayload>(service.lastRunPlanJson!!)
+        assertTrue(payload.prepareGameBeforeStart)
+        assertEquals("start_up", payload.startPreparation?.entry)
+        assertEquals(2, payload.tasks.size)
+        assertFalse(payload.tasks.any { it.entry == "start_up" })
+    }
+
 }

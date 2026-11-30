@@ -7,6 +7,7 @@ import android.view.Surface
 import com.aliothmoon.maafw.bridge.NativeBridgeLib
 import com.aliothmoon.maafw.constant.AndroidVersions
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig.VD_NAME
 import com.aliothmoon.maafw.third.Ln
 import com.aliothmoon.maafw.third.wrappers.ServiceManager
@@ -45,17 +46,20 @@ object VirtualDisplayManager {
     data class DisplayConfig(
         val width: Int = DefaultDisplayConfig.WIDTH,
         val height: Int = DefaultDisplayConfig.HEIGHT,
-        val dpi: Int = DefaultDisplayConfig.DPI
+        val dpi: Int = DefaultDisplayConfig.DPI,
+        val refreshRate: Float = PreviewFrameRates.DEFAULT.toFloat(),
     )
 
     private val state = AtomicInteger(STATE_IDLE)
     private val config = AtomicReference(DisplayConfig())
     private val displayId = AtomicInteger(DISPLAY_NONE)
     private val virtualDisplay = AtomicReference<VirtualDisplay?>()
+    private val appliedConfig = AtomicReference<DisplayConfig?>(null)
 
     private val monitorSurface = AtomicReference<Surface?>()
 
     fun setMonitorSurface(surface: Surface?) {
+        if (surface == null) setManualInputEnabled(false)
         val old = monitorSurface.getAndSet(surface)
         if (old != null && old != surface) {
             old.release()
@@ -64,9 +68,31 @@ object VirtualDisplayManager {
         Ln.i("setMonitorSurface: old=${old != null}, new=${surface != null}")
     }
 
+    /** 手动触摸时将键盘显示在虚拟屏内，任务重新启动或预览关闭时收起。 */
+    fun setManualInputEnabled(enabled: Boolean) {
+        val vdId = displayId.get()
+        if (vdId == DISPLAY_NONE || Build.VERSION.SDK_INT < AndroidVersions.API_31_ANDROID_12) return
+        val policy = if (enabled) {
+            WindowManager.DISPLAY_IME_POLICY_LOCAL
+        } else {
+            WindowManager.DISPLAY_IME_POLICY_HIDE
+        }
+        runCatching {
+            val wm = ServiceManager.getWindowManager()
+            if (wm.getDisplayImePolicy(vdId) != policy) {
+                wm.setDisplayImePolicy(vdId, policy)
+                Ln.i("Virtual display input method policy: display=$vdId, policy=$policy")
+            }
+        }.onFailure { e -> Ln.w("Could not update virtual display input method policy: ${e.message}") }
+    }
+
     fun start(): Int {
+        setManualInputEnabled(false)
         if (!state.compareAndSet(STATE_IDLE, STATE_CAPTURING)) {
-            Ln.w("start: already capturing")
+            if (appliedConfig.get() != config.get()) {
+                Ln.i("Display configuration changed, recreating the virtual display")
+                restart()
+            }
             return displayId.get()
         }
         return startInternal()
@@ -90,7 +116,7 @@ object VirtualDisplayManager {
     }
 
     fun setResolution(width: Int, height: Int, dpi: Int = config.get().dpi) {
-        val newConfig = DisplayConfig(width, height, dpi)
+        val newConfig = config.get().copy(width = width, height = height, dpi = dpi)
         val oldConfig = config.getAndSet(newConfig)
         if (state.get() == STATE_CAPTURING && oldConfig != newConfig) {
             Ln.i("Resolution changed: ${oldConfig.width}x${oldConfig.height} -> ${width}x${height}, restart")
@@ -99,6 +125,12 @@ object VirtualDisplayManager {
     }
 
     fun getDisplayId(): Int = displayId.get()
+
+    /** 每轮启动前设置；等 start() 应用，避免单独改帧率就打断正在运行的游戏。 */
+    fun setRefreshRate(framesPerSecond: Int) {
+        val rate = PreviewFrameRates.normalize(framesPerSecond).toFloat()
+        config.updateAndGet { it.copy(refreshRate = rate) }
+    }
 
     /** 帧缓冲与触摸坐标空间都按它算，交给 native controller 的 screen_resolution 必须与之一致 */
     fun getConfig(): DisplayConfig = config.get()
@@ -122,6 +154,7 @@ object VirtualDisplayManager {
         virtualDisplay.getAndSet(null)?.release()
         NativeBridgeLib.releaseNativeCapturer()
         displayId.set(DISPLAY_NONE)
+        appliedConfig.set(null)
     }
 
     private fun createVirtualDisplay(surface: Surface, cfg: DisplayConfig) {
@@ -137,9 +170,11 @@ object VirtualDisplayManager {
                 cfg.height,
                 cfg.dpi,
                 surface,
-                flags
+                flags,
+                cfg.refreshRate
             )
         virtualDisplay.set(vd)
+        appliedConfig.set(cfg)
         val vdId = vd.display.displayId
         displayId.set(vdId)
 
@@ -149,10 +184,18 @@ object VirtualDisplayManager {
             ", configured=${cfg.width}x${cfg.height}" +
             ", actual=${d.width}x${d.height}" +
             ", rotation=${d.rotation}" +
+            ", requestedRefreshRate=${cfg.refreshRate}" +
+            ", actualRefreshRate=${d.refreshRate}" +
             ", flags=0x${flags.toString(16)}"
         )
+        if (d.refreshRate > cfg.refreshRate + 1f) {
+            Ln.w(
+                "Virtual display refresh rate is ${d.refreshRate} Hz, requested ${cfg.refreshRate} Hz" +
+                    " (Android API ${Build.VERSION.SDK_INT}, refresh rate requests require API 34+)"
+            )
+        }
 
-        // 不设的话虚拟屏上的输入框一拿焦点，用户的输入法就弹到主屏且收不回去；HIDE 这一档 Android 12 起才有
+        // 自动任务初始隐藏键盘；手动触摸预览时再改为在虚拟屏内显示。
         if (Build.VERSION.SDK_INT >= AndroidVersions.API_31_ANDROID_12) {
             runCatching { wm.setDisplayImePolicy(vdId, WindowManager.DISPLAY_IME_POLICY_HIDE) }
                 .onFailure { e -> Ln.w("setDisplayImePolicy(HIDE) failed: ${e.message}") }

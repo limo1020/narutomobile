@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +64,15 @@ import com.aliothmoon.maafw.runner.DisplayResolution
 import com.aliothmoon.maafw.runner.PreviewTouchMarker
 import com.aliothmoon.maafw.session.PreviewTouchAction
 import com.aliothmoon.maafw.theme.MaaDesignTokens
+import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.MaaCardSurface
 import com.aliothmoon.maafw.ui.components.MaaPreviewSurface
 import com.aliothmoon.maafw.ui.components.MaaTouchOverlay
 import com.aliothmoon.maafw.ui.components.maaClickable
 import com.aliothmoon.maafw.ui.pip.LocalIsInPip
 import kotlin.math.roundToInt
+
+internal val LocalPreviewCompact = staticCompositionLocalOf { false }
 
 /**
  * 预览面做成 movableContent：在内嵌卡片与全屏宿主之间搬家时复用同一份组合状态
@@ -85,6 +89,7 @@ internal fun rememberMovablePreview(
     /** 传取值而不是值：一次滑动几十个触点，在 AppRoot 那层读会把整棵树按触摸频率重组 */
     markers: () -> List<PreviewTouchMarker>,
     fps: () -> Float?,
+    targetFrameRate: Int,
     surfaceEpoch: () -> Int,
     onSurfaceCreated: () -> Unit,
     onSurfaceAvailable: (PlatformSurface) -> Unit,
@@ -93,6 +98,7 @@ internal fun rememberMovablePreview(
     val currentResolution by rememberUpdatedState(resolution)
     val currentMarkers by rememberUpdatedState(markers)
     val currentFps by rememberUpdatedState(fps)
+    val currentTargetFrameRate by rememberUpdatedState(targetFrameRate)
     val currentSurfaceEpoch by rememberUpdatedState(surfaceEpoch)
     val currentCreated by rememberUpdatedState(onSurfaceCreated)
     val currentAvailable by rememberUpdatedState(onSurfaceAvailable)
@@ -118,20 +124,28 @@ internal fun rememberMovablePreview(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 // 小窗内不画触摸轨迹：画面已缩到巴掌大，轨迹只会糊住画面（对齐 MaaMeow）
-                if (!LocalIsInPip.current) {
+                if (!LocalIsInPip.current && !LocalPreviewCompact.current) {
                     MaaTouchOverlay(
                         markers = currentMarkers(),
                         resolution = currentResolution,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                currentFps()?.let { value ->
-                    Box(
+                run {
+                    val value = currentFps()
+                    val compact = LocalPreviewCompact.current
+                    if (!compact || value != null) Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.TopStart,
                     ) {
                         Text(
-                            text = "${value.roundToInt()} FPS",
+                            text = if (compact && value != null) {
+                                "${value.roundToInt()} FPS"
+                            } else if (value != null) {
+                                stringResource(R.string.preview_fps_actual_target, value.roundToInt(), currentTargetFrameRate)
+                            } else {
+                                stringResource(R.string.preview_fps_target, currentTargetFrameRate)
+                            },
                             color = Color.White.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier
@@ -187,8 +201,8 @@ internal fun LivePreview(
         ) {
             Box(Modifier.fillMaxSize()) {
                 content()
-                PreviewStatusMask(surfaceReady = surfaceReady, running = running)
-                WatchdogStatusBadge(
+                if (!LocalPreviewCompact.current) PreviewStatusMask(surfaceReady = surfaceReady, running = running)
+                if (!LocalPreviewCompact.current) WatchdogStatusBadge(
                     state = watchdogState,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -199,28 +213,34 @@ internal fun LivePreview(
     }
 }
 @Composable
-private fun WatchdogStatusBadge(state: WatchdogState, modifier: Modifier = Modifier) {
-    // 着色对齐 MaaMeow 预览小窗右上角徽标；两种坏结局同为红，但文字要分得开——
-    // 「已停止」去看应用是不是被杀了，「已离屏」去改运行模式，指向不同
+internal fun WatchdogStatusBadge(
+    state: WatchdogState,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
     val (dotColor, label) = when (state) {
         WatchdogState.WATCHING ->
-            Color(0xFF4CAF50) to stringResource(R.string.virtual_display_game_running)
+            MaaTheme.palette.success.content to stringResource(R.string.virtual_display_game_running)
         WatchdogState.APP_DIED ->
-            Color(0xFFF44336) to stringResource(R.string.virtual_display_game_stopped)
+            MaterialTheme.colorScheme.error to stringResource(R.string.virtual_display_game_stopped)
         WatchdogState.DISPLAY_DRIFT ->
-            Color(0xFFF44336) to stringResource(R.string.virtual_display_app_drifted)
+            MaterialTheme.colorScheme.error to stringResource(R.string.virtual_display_app_drifted)
         WatchdogState.IDLE ->
-            Color(0xFF9E9E9E) to stringResource(R.string.virtual_display_idle)
+            MaaTheme.palette.neutral.content to stringResource(R.string.virtual_display_idle)
     }
     Row(
-        modifier = modifier
+        modifier = if (compact) modifier else modifier
             .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(MaaDesignTokens.CornerRadius.button))
             .padding(horizontal = MaaDesignTokens.Spacing.sm, vertical = MaaDesignTokens.Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(MaaDesignTokens.IconSize.dotMd).clip(CircleShape).background(dotColor))
         Spacer(Modifier.width(MaaDesignTokens.Spacing.xs))
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = Color.White)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (compact) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
+        )
     }
 }
 

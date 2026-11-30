@@ -80,6 +80,7 @@ fun ScheduleScreen(
                     text = stringResource(R.string.schedule_title),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = MaaTheme.style.pagePadding - MaaDesignTokens.Spacing.lg),
                 )
             },
             actions = {
@@ -127,11 +128,11 @@ fun ScheduleScreen(
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(
-                start = MaaDesignTokens.Spacing.lg,
-                end = MaaDesignTokens.Spacing.lg,
+                start = MaaTheme.style.pagePadding,
+                end = MaaTheme.style.pagePadding,
                 bottom = MaaDesignTokens.Spacing.lg,
             ),
-            verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(MaaTheme.style.sectionSpacing),
         ) {
             // 有没有规则都进列表：五六项加厂商提示在矮屏 / 横屏上超出一屏，放列表外就被截掉
             if (state.healthIssues.isNotEmpty()) {

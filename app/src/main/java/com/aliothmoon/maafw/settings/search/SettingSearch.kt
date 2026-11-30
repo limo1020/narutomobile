@@ -47,6 +47,7 @@ object SettingAnchors {
     const val THEME = "display.theme"
     const val THEME_STYLE = "display.theme_style"
     const val UI_SCALE = "display.ui_scale"
+    const val LOG_BACKGROUND_OPACITY = "display.log_background_opacity"
     const val WALLPAPER = "display.wallpaper"
     const val LANGUAGE = "display.language"
     const val DURATION_LIMIT = "duration.limit"
@@ -56,12 +57,15 @@ object SettingAnchors {
     const val EXPORT_LOGS = "log.export"
     const val DEBUG_MODE = "log.debug"
     const val SAVE_ON_ERROR = "log.save_on_error"
+    const val RECOVER_AFTER_FAILURE = "tasks.recover_after_failure"
+    const val TASK_TIMEOUT = "tasks.task_timeout"
     const val EXPORT_CONFIG = "backup.export"
     const val IMPORT_CONFIG = "backup.import"
     const val IMPORT_SHARE_CODE = "backup.share_code"
     const val REINSTALL_PI = "pi.reinstall"
     const val BACKEND = "other.backend"
     const val RESOLUTION = "other.resolution"
+    const val PREVIEW_FRAME_RATE = "other.preview_frame_rate"
     const val PIP_ON_HOME = "other.pip"
     const val TELEMETRY = "other.telemetry"
     const val ABOUT = "about.project"
@@ -176,6 +180,7 @@ object SettingSearchIndex {
         entry(R.string.settings_theme, display, SettingAnchors.THEME, keywordsRes = R.string.search_keywords_theme),
         entry(R.string.settings_theme_style, display, SettingAnchors.THEME_STYLE),
         entry(R.string.settings_ui_scale, display, SettingAnchors.UI_SCALE, R.string.settings_ui_scale_desc, R.string.search_keywords_ui_scale),
+        entry(R.string.settings_log_background_opacity, display, SettingAnchors.LOG_BACKGROUND_OPACITY, R.string.settings_log_background_opacity_desc, R.string.search_keywords_wallpaper),
         entry(R.string.wallpaper_title, display, SettingAnchors.WALLPAPER, R.string.wallpaper_desc, R.string.search_keywords_wallpaper),
         entry(R.string.settings_language, display, SettingAnchors.LANGUAGE, keywordsRes = R.string.search_keywords_language),
         entry(R.string.settings_duration_limit_enabled, duration, SettingAnchors.DURATION_LIMIT, keywordsRes = R.string.search_keywords_duration),
@@ -191,6 +196,7 @@ object SettingSearchIndex {
         entry(R.string.pi_reinstall_title, pi, SettingAnchors.REINSTALL_PI, R.string.pi_reinstall_desc),
         entry(R.string.permission_backend, other, SettingAnchors.BACKEND, keywordsRes = R.string.search_keywords_backend),
         entry(R.string.settings_resolution, other, SettingAnchors.RESOLUTION, keywordsRes = R.string.search_keywords_resolution),
+        entry(R.string.settings_preview_frame_rate, other, SettingAnchors.PREVIEW_FRAME_RATE, keywordsRes = R.string.search_keywords_frame_rate),
         entry(R.string.settings_pip_on_home, other, SettingAnchors.PIP_ON_HOME, R.string.settings_pip_on_home_desc, condition = SearchCondition.PIP_SUPPORTED),
         entry(R.string.settings_telemetry, other, SettingAnchors.TELEMETRY, R.string.settings_telemetry_desc, condition = SearchCondition.TELEMETRY_DECLARED),
         entry(R.string.settings_about, about, SettingAnchors.ABOUT, keywordsRes = R.string.search_keywords_about),
@@ -215,6 +221,8 @@ object SettingSearchIndex {
         entry(R.string.settings_screen_saver_auto, SettingLocation.TasksQuickOptions, SettingAnchors.SCREEN_SAVER, keywordsRes = R.string.search_keywords_screen_saver, condition = SearchCondition.BACKGROUND_MODE),
         entry(R.string.quick_setting_close_app_after_task, SettingLocation.TasksQuickOptions, SettingAnchors.CLOSE_APP_AFTER_TASK, condition = SearchCondition.BACKGROUND_MODE),
         entry(R.string.quick_setting_touch_preview, SettingLocation.TasksQuickOptions, SettingAnchors.TOUCH_PREVIEW),
+        entry(R.string.quick_setting_recover_after_failure, SettingLocation.TasksQuickOptions, SettingAnchors.RECOVER_AFTER_FAILURE),
+        entry(R.string.quick_setting_task_timeout, SettingLocation.TasksQuickOptions, SettingAnchors.TASK_TIMEOUT),
     )
 
     /**

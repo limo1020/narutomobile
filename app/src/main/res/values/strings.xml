@@ -16,6 +16,10 @@
     <string name="common_collapse_action">收起</string>
 
     <!-- 任务页 -->
+    <string name="runner_resume_current">从当前任务开始</string>
+    <string name="runner_resume_unavailable">起始任务不可用，请检查任务是否仍存在、已勾选且适用于当前配置。</string>
+    <string name="tasks_start_from_here">从此任务开始</string>
+    <string name="tasks_start_from_here_description">从“%1$s”开始执行后续任务</string>
     <string name="tasks_project_load_failed">项目加载失败，请查看首页诊断</string>
     <string name="tasks_reload">重新加载</string>
     <string name="tasks_empty_config_title">暂无配置</string>
@@ -143,9 +147,11 @@
     <string name="wallpaper_crop_reset">复位</string>
     <string name="wallpaper_crop_rotate">旋转 90°</string>
     <string name="wallpaper_crop_save">保存背景</string>
-    <string name="settings_ui_scale_preview">预览：拖动滑块，这段文字会跟着缩放</string>
+    <string name="settings_ui_scale_preview">字号预览</string>
     <string name="settings_theme_style_default">默认</string>
     <string name="settings_theme_style_semi">Semi Design</string>
+    <string name="settings_theme_style_refined">清简</string>
+    <string name="home_updates">应用更新</string>
     <string name="settings_language">语言</string>
     <string name="settings_language_hint">切换语言会重新加载项目，运行期间不可切换</string>
     <string name="settings_run_mode">运行模式</string>
@@ -242,7 +248,7 @@
     <string name="notification_run_stopping">正在停止</string>
 
     <!-- 前台模式控制层 -->
-    <string name="accessibility_service_description">前台模式下同时按音量 + 与音量 − 唤起控制面板；任务要输入中文等文本时，把文字写进目标应用的输入框。只在输入的那一刻查找输入框，不记录也不上传屏幕内容</string>
+    <string name="accessibility_service_description">用于您主动发起的无线调试自动配置、游戏文字输入和音量键快捷控制。仅在操作期间读取所需界面，不记录或上传屏幕内容。</string>
     <string name="text_input_accessibility_unavailable">要输入的文本含有中文等键盘打不出的字符，需要无障碍服务写入，但服务没有开启：请到系统设置的无障碍页面手动开启本应用的无障碍服务后重试</string>
     <string name="text_input_unsupported_display">Android 11 以下暂时不支持中文文本，请改用前台模式运行</string>
     <string name="text_input_unsupported_display_background_only">Android 11 以下暂时不支持中文文本</string>
@@ -292,7 +298,7 @@
     <string name="schedule_title">定时任务</string>
     <string name="schedule_add">新建规则</string>
     <string name="schedule_empty">暂无定时规则</string>
-    <string name="schedule_empty_hint">新建规则后，到达设定时间会自动执行绑定的运行配置</string>
+    <string name="schedule_empty_hint">按设定时间运行指定配置</string>
     <string name="schedule_next_trigger">下次 %1$s</string>
     <string name="schedule_next_none">规则不完整，不会触发</string>
     <string name="schedule_disabled">已停用</string>
@@ -567,8 +573,8 @@
     <string name="run_log_app_process_gone">目标应用进程未启动或被异常关闭(%1$s)</string>
     <string name="run_log_app_unknown">未知应用</string>
     <string name="run_log_agent_flood_recovered">Agent 输出已恢复正常</string>
-    <string name="run_log_game_fps_low">游戏画面帧率仅 %1$d FPS，低于 30，自动战斗可能出错；请在游戏设置中开启高帧率模式，并关闭省电模式</string>
-    <string name="run_log_game_fps_degraded">游戏画面帧率 %1$d FPS，低于 50，战斗时机可能不准；建议在游戏设置中开启高帧率模式，并关闭省电模式</string>
+    <string name="run_log_game_fps_low">游戏画面持续约 %1$d FPS（小窗目标 %2$d Hz），明显偏低；加载结束后若仍持续，请检查游戏帧率和省电设置</string>
+    <string name="run_log_game_fps_degraded">游戏画面持续约 %1$d FPS（小窗目标 %2$d Hz），低于当前参考范围；可能影响战斗时机，日常领取可继续观察</string>
     <string name="run_log_task_skipped">已跳过任务「%1$s」：%2$s</string>
     <string name="run_log_smart_resolution_enabled">系统已开启「智能分辨率」，后台模式下会导致识别出错，请在系统显示设置中手动关闭</string>
     <string name="run_log_eye_protection_enabled">设备当前处于护眼/夜光模式 (%1$s)，可能影响正常图像识别，请手动关闭</string>
@@ -709,6 +715,10 @@
     <string name="diagnostic_boolean_conversion_failed">option "%1$s" 的输入 "%2$s" 无法转换为布尔值</string>
     <string name="schedule_default_name">定时任务 %1$d</string>
     <string name="settings_resolution">后台模式分辨率</string>
+    <string name="settings_preview_frame_rate">小窗帧率</string>
+    <string name="settings_preview_frame_rate_value">%1$d FPS</string>
+    <string name="settings_preview_frame_rate_desc">同时调整后台游戏和小窗预览；下次启动任务生效，实际帧率受设备支持限制。</string>
+    <string name="search_keywords_frame_rate">帧率 FPS 刷新率 小窗 30 60 90 120</string>
     <string name="settings_resolution_detail">%1$d×%2$d · %3$d dpi</string>
     <string name="settings_debug_mode">调试模式</string>
     <string name="settings_debug_mode_desc">启用后错误日志记录全部过程，MaaFramework 详细日志从下一轮运行起</string>
@@ -946,4 +956,64 @@
     <string name="search_keywords_overlay">悬浮窗 悬浮球 控制层 无障碍</string>
     <string name="search_keywords_permissions">权限 授权 悬浮窗 电池 白名单 通知 无障碍 存储</string>
     <string name="search_keywords_screen_saver">屏保 黑屏 息屏 熄屏 省电</string>
+    <string name="preview_fps_actual_target">%1$d FPS · 目标 %2$d Hz</string>
+    <string name="preview_fps_target">目标 %1$d Hz</string>
+    <string name="runner_preparing_stop">正在启动 · 停止</string>
+    <string name="run_status_preparing">正在启动</string>
+    <string name="run_status_running">正在执行</string>
+    <string name="run_status_waiting">准备运行环境</string>
+    <string name="run_status_complete">本轮任务已完成</string>
+    <string name="run_status_attention">本轮有任务需要查看</string>
+    <string name="run_status_stopped">本轮任务已停止</string>
+    <string name="run_status_counts">成功 %1$d 项 · 失败 %2$d 项</string>
+    <string name="run_status_cancelled_count">停止前已成功完成 %1$d 项</string>
+    <string name="run_status_view_problems">查看异常日志</string>
+    <string name="run_log_filter_problems">异常</string>
+    <string name="run_log_no_problems">暂无警告或错误记录</string>
+    <string name="settings_log_background_opacity">日志底色浓度</string>
+    <string name="settings_log_background_opacity_desc">调高后文字更清楚；调低可透出更多壁纸。</string>
+    <string name="assistant_title">屏幕常亮</string>
+    <string name="assistant_keep_awake">防锁屏悬浮窗</string>
+    <string name="assistant_awake_widget">常亮 · 点击关闭</string>
+    <string name="assistant_overlay_required">请先允许 MAN 显示悬浮窗，再打开此开关。</string>
+    <string name="assistant_stop">关闭</string>
+    <string name="assistant_overlay_failed">无法显示防锁屏悬浮窗，请检查悬浮窗和后台运行权限。</string>
+    <string name="permission_external_service">外部服务</string>
+    <string name="quick_setting_recover_after_failure">异常后自动回主页继续</string>
+    <string name="quick_setting_recover_after_failure_on">任务失败时返回主页，确认成功后继续下一项；回主页失败则停止。</string>
+    <string name="quick_setting_recover_after_failure_off">任务失败时停止整轮任务。</string>
+    <string name="run_log_task_cancelled">任务已停止：%1$s</string>
+    <string name="quick_setting_task_timeout">单项超时保护</string>
+    <string name="quick_task_timeout_value">%1$d 分钟</string>
+    <string name="quick_task_timeout_hint">超时会结束当前项；秘境、积分赛和决斗场每完成一轮重新计时。长任务可调高时限。</string>
+
+    <string name="common_list_separator">、</string>
+    <string name="run_log_group_running">进行中</string>
+    <string name="run_log_group_succeeded">已完成</string>
+    <string name="run_log_group_failed">出错</string>
+    <string name="run_log_group_interrupted">已中断</string>
+    <string name="run_log_group_expanded">已展开</string>
+    <string name="run_log_group_collapsed">已收起</string>
+    <plurals name="run_log_group_warnings">
+        <item quantity="other">%1$d 条警告</item>
+    </plurals>
+    <string name="run_log_a11y_warning">警告：%1$s</string>
+    <string name="run_log_a11y_error">错误：%1$s</string>
+    <string name="tasks_more_description">“%1$s”的更多操作</string>
+    <string name="tasks_arranging">拖动右侧把手调整顺序</string>
+    <string name="tasks_list">任务列表</string>
+    <string name="tasks_enabled_count">%1$d 项已启用</string>
+    <string name="common_done">完成</string>
+    <string name="home_common_settings">常用设置</string>
+    <string name="home_app_and_updates">应用与更新</string>
+    <string name="home_daily_tasks">日常任务</string>
+    <string name="home_view_tasks">查看任务</string>
+    <string name="preview_game">游戏画面</string>
+    <string name="preview_open_fullscreen">打开全屏画面</string>
+    <string name="game_audio_mute">火影忍者静音</string>
+    <string name="game_audio_hint">只控制火影忍者，任务结束后保留此设置</string>
+    <string name="game_audio_changing">正在切换声音状态…</string>
+    <string name="game_audio_service_required">连接服务后可切换</string>
+    <string name="game_audio_unavailable">暂时无法读取游戏声音状态</string>
+    <string name="game_audio_change_failed">未能切换火影忍者的声音，请确认服务已连接后重试</string>
 </resources>

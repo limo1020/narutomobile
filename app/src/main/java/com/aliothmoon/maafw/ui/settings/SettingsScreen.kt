@@ -73,6 +73,7 @@ import com.aliothmoon.maafw.domain.ThemeMode
 import com.aliothmoon.maafw.i18n.AppLocales
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.runner.ResolutionPresets
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.settings.SettingsIntent
@@ -80,6 +81,7 @@ import com.aliothmoon.maafw.settings.SettingsUiState
 import com.aliothmoon.maafw.settings.UpdatePanelState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.ThemeStyle
+import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.MaaButton
 import com.aliothmoon.maafw.ui.components.MaaCard
 import com.aliothmoon.maafw.ui.components.MaaFieldLabel
@@ -137,6 +139,7 @@ fun SettingsScreen(
                     text = stringResource(R.string.nav_settings),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = MaaTheme.style.pagePadding - MaaDesignTokens.Spacing.lg),
                 )
             },
             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -155,12 +158,12 @@ fun SettingsScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = MaaDesignTokens.Spacing.lg,
-                    end = MaaDesignTokens.Spacing.lg,
+                    start = MaaTheme.style.pagePadding,
+                    end = MaaTheme.style.pagePadding,
                     top = MaaDesignTokens.Spacing.sm,
                     bottom = MaaDesignTokens.Spacing.lg,
                 ),
-            verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(MaaTheme.style.sectionSpacing),
         ) {
             SettingSearchField(query = query, onQueryChange = { query = it })
             if (searching) {
@@ -234,6 +237,7 @@ private fun DisplayCard(
             Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
                 MaaFieldLabel(stringResource(R.string.settings_theme_style))
                 val styles = listOf(
+                    ThemeStyle.REFINED to stringResource(R.string.settings_theme_style_refined),
                     ThemeStyle.DEFAULT to stringResource(R.string.settings_theme_style_default),
                     ThemeStyle.SEMI_DESIGN to stringResource(R.string.settings_theme_style_semi),
                 )
@@ -250,6 +254,22 @@ private fun DisplayCard(
                 stored = settingsState.uiScale,
                 onCommit = { onSettingsIntent(SettingsIntent.SetUiScale(it)) },
             )
+        }
+        SettingSearchTarget(SettingAnchors.LOG_BACKGROUND_OPACITY) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
+                MaaValueSlider(
+                    label = stringResource(R.string.settings_log_background_opacity),
+                    value = state.logBackgroundOpacity,
+                    range = 0..100,
+                    valueText = { "$it%" },
+                    onValueCommit = { onIntent(SessionIntent.SetLogBackgroundOpacity(it)) },
+                )
+                Text(
+                    stringResource(R.string.settings_log_background_opacity_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         SettingSearchTarget(SettingAnchors.WALLPAPER) {
             MaaNavigationRow(
@@ -559,7 +579,13 @@ private fun OtherCard(
                 MaaFieldLabel(stringResource(R.string.permission_backend))
                 MaaSingleChoiceFlow(
                     // 对齐 MaaMeow：只列后端名，不展示「可用/不可用」——选哪个都行，可用性交给连接流程判
-                    options = RemoteBackend.entries.map { it to it.display },
+                    options = RemoteBackend.entries.map {
+                        it to if (it == RemoteBackend.SHIZUKU) {
+                            stringResource(R.string.permission_external_service)
+                        } else {
+                            it.display
+                        }
+                    },
                     selected = settingsState.remoteAccess.configuredBackend,
                     enabled = !locked,
                     onSelect = { onSettingsIntent(SettingsIntent.SetBackend(it)) },
@@ -584,6 +610,25 @@ private fun OtherCard(
                         state.resolutionPreset.resolution.height,
                         state.resolutionPreset.dpi,
                     ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(MaaDesignTokens.Spacing.sm))
+        SettingSearchTarget(SettingAnchors.PREVIEW_FRAME_RATE) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
+                MaaFieldLabel(stringResource(R.string.settings_preview_frame_rate))
+                MaaSingleChoiceFlow(
+                    options = PreviewFrameRates.supported.map {
+                        it to stringResource(R.string.settings_preview_frame_rate_value, it)
+                    },
+                    selected = state.previewFrameRate,
+                    enabled = !locked,
+                    onSelect = { onIntent(SessionIntent.SetPreviewFrameRate(it)) },
+                )
+                Text(
+                    text = stringResource(R.string.settings_preview_frame_rate_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

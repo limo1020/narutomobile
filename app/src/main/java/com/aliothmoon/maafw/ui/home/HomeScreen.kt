@@ -6,6 +6,14 @@ import com.aliothmoon.maafw.ui.settings.search.anchorRevealToken
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.ui.text.style.TextOverflow
+import com.aliothmoon.maafw.runner.RunnerPhase
+import com.aliothmoon.maafw.runner.isBusy
+import com.aliothmoon.maafw.ui.tasks.RunStatusCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.DiagnosticSeverity
@@ -60,6 +68,7 @@ import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.StatusTone
 import com.aliothmoon.maafw.runner.screenSize
 import com.aliothmoon.maafw.session.SessionUiState
+import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.ui.i18n.diagnosticsSummaryUiText
 import com.aliothmoon.maafw.theme.MaaDesignTokens
@@ -75,6 +84,7 @@ import com.aliothmoon.maafw.ui.components.MaaInfoRow
 import com.aliothmoon.maafw.ui.components.MaaLabeledControlRow
 import com.aliothmoon.maafw.ui.components.MaaSingleChoiceFlow
 import com.aliothmoon.maafw.ui.components.MaaSwitch
+import com.aliothmoon.maafw.ui.components.MaaSwitchRow
 import com.aliothmoon.maafw.settings.SettingsIntent
 import com.aliothmoon.maafw.settings.UpdatePanelState
 import com.aliothmoon.maafw.ui.components.maaClickable
@@ -92,6 +102,7 @@ fun HomeScreen(
     update: UpdatePanelState,
     onSettingsIntent: (SettingsIntent) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTasks: () -> Unit = {},
 ) {
     // 取 app 标签（profile 的 app.label）而非 PI 的 name：后者是 PI 自己的标识符，不是对外呈现的名字
     val context = LocalContext.current
@@ -106,7 +117,12 @@ fun HomeScreen(
                     text = appLabel,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = MaaTheme.style.pagePadding - MaaDesignTokens.Spacing.lg),
                 )
+            },
+            actions = {
+                ServiceStatusIndicator(state.serviceStatus)
+                Spacer(Modifier.width(MaaTheme.style.pagePadding))
             },
             // AppRoot 的 Scaffold 已吃掉状态栏顶部 inset，这里不能再加一次
             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -122,23 +138,96 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = MaaDesignTokens.Spacing.lg,
-                    end = MaaDesignTokens.Spacing.lg,
+                    start = MaaTheme.style.pagePadding,
+                    end = MaaTheme.style.pagePadding,
                     top = MaaDesignTokens.Spacing.sm,
                     bottom = MaaDesignTokens.Spacing.lg,
                 ),
-            verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(MaaTheme.style.sectionSpacing),
         ) {
-            OverviewCard(state, update, onSettingsIntent)
+            HomeTaskSection(state, onIntent, onOpenTasks)
             SettingSearchTarget(SettingAnchors.RESOURCE) { ResourceCard(state, onIntent) }
-            // 出不出卡得在锚点外判断：锚点的 Box 里空着也占一份 spacedBy 间距
             state.environment?.takeIf { it.controllerCandidates.size >= 2 }?.let { environment ->
                 SettingSearchTarget(SettingAnchors.CONTROLLER) { ControllerCard(environment, state, onIntent) }
             }
-            RunModeCard(state, onIntent)
+            MaaCard(title = stringResource(R.string.home_common_settings)) {
+                if (BuildConfig.MAFW_FOREGROUND_ALLOWED) {
+                    SettingSearchTarget(SettingAnchors.RUN_MODE) { RunModeSwitchCard(state, onIntent) }
+                }
+                KeepAwakeCard(state.keepAwake, onIntent)
+                Column {
+                    MaaSwitchRow(
+                        label = stringResource(R.string.game_audio_mute),
+                        checked = state.gameMuted == true,
+                        onCheckedChange = { onIntent(SessionIntent.SetGameMuted(it)) },
+                        enabled = state.privilegedServiceConnected && state.gameMuted != null && !state.gameAudioChanging,
+                    )
+                    Text(
+                        stringResource(
+                            when {
+                                state.gameAudioChanging -> R.string.game_audio_changing
+                                !state.privilegedServiceConnected -> R.string.game_audio_service_required
+                                state.gameMuted == null -> R.string.game_audio_unavailable
+                                else -> R.string.game_audio_hint
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (state.runMode == RunMode.FOREGROUND) {
+                SettingSearchTarget(SettingAnchors.FOREGROUND_RESOLUTION) { ForegroundResolutionCard(onIntent) }
+                SettingSearchTarget(SettingAnchors.OVERLAY_MODE) { OverlayModeCard(state, onIntent) }
+            }
             SettingSearchTarget(SettingAnchors.PERMISSIONS) { PermissionCard(state, onIntent) }
-            ServiceActionButtons(state, onIntent)
+            MaaCard(
+                title = stringResource(R.string.home_app_and_updates),
+                collapsible = true, initiallyExpanded = false,
+                summary = BuildConfig.VERSION_NAME,
+            ) {
+                OverviewCard(state)
+                UpdateSection(update, onSettingsIntent)
+            }
             ProjectDiagnosticsCard(state)
+        }
+    }
+}
+
+@Composable
+private fun HomeTaskSection(state: SessionUiState, onIntent: (SessionIntent) -> Unit, onOpenTasks: () -> Unit) {
+    val busy = state.runner.phase.isBusy
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.home_daily_tasks), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(state.activeConfiguration?.name ?: stringResource(R.string.config_select),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.tasks_enabled_count, state.activeConfiguration?.tasks?.count { it.effectiveEnabled } ?: 0),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RunStatusCard(state.runner, onShowProblems = onOpenTasks, problemsLabel = R.string.home_view_tasks)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            MaaButton(
+                onClick = { onIntent(if (busy) SessionIntent.Stop else SessionIntent.Start()) },
+                enabled = if (busy) state.runner.phase != RunnerPhase.Stopping else state.canStart,
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                if (!busy) {
+                    Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(stringResource(if (busy) R.string.runner_stop else R.string.runner_start))
+            }
+            TextButton(onClick = onOpenTasks) {
+                Text(stringResource(R.string.home_view_tasks))
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -146,13 +235,11 @@ fun HomeScreen(
 @Composable
 private fun OverviewCard(
     state: SessionUiState,
-    update: UpdatePanelState,
-    onSettingsIntent: (SettingsIntent) -> Unit,
 ) {
     // 分辨率展示用设备真实屏幕尺寸（Misc.getScreenSize），与前后台 / 虚拟屏偏好无关
     val context = LocalContext.current
     val screen = remember(context) { screenSize(context) }
-    MaaCard(title = stringResource(R.string.home_overview)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MaaInfoRow(
             stringResource(R.string.home_display_resolution),
             "${screen.width} × ${screen.height}",
@@ -164,7 +251,6 @@ private fun OverviewCard(
             labelColor = MaterialTheme.colorScheme.onSurface,
             trailing = { ServiceStatusIndicator(status = state.serviceStatus) },
         )
-        UpdateSection(update, onSettingsIntent)
     }
 }
 
@@ -222,12 +308,17 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
     )
     MaaCard(title = stringResource(R.string.permission_section)) {
         PermissionRow(
-            label = access.configuredBackend.display,
+            label = if (access.configuredBackend == RemoteBackend.SHIZUKU) {
+                stringResource(R.string.permission_external_service)
+            } else {
+                access.configuredBackend.display
+            },
             granted = state.remoteAccessGranted,
             loading = state.remoteAccessGranting,
             onRequest = { onIntent(SessionIntent.RequestRemoteAccess) },
         )
 
+        ServiceActionButtons(state, onIntent)
         ExpandToggle(expanded = expanded, onToggle = { expanded = !expanded })
 
         AnimatedVisibility(visible = expanded) {
@@ -354,7 +445,7 @@ private fun ExpandToggle(
     }
 }
 
-/** 服务入口；启动/停止特权服务的开关还没做（见 TODO） */
+/** 辅助服务的连接入口，集中在权限管理区。 */
 @Composable
 private fun ServiceActionButtons(state: SessionUiState, onIntent: (SessionIntent) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md)) {
@@ -362,7 +453,7 @@ private fun ServiceActionButtons(state: SessionUiState, onIntent: (SessionIntent
         // 连接中图标位换转圈；颜色跟 LocalContentColor 才能吃到禁用态透明度
         val connecting = state.privilegedService == PrivilegedServiceState.Connecting
         // 对齐 MaaMeow：描边跟内容同语义色，不用默认灰描边；断开是破坏性动作压一档透明度
-        val semantic = if (connected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        val semantic = MaterialTheme.colorScheme.primary
         MaaSemanticOutlinedButton(
             onClick = { onIntent(SessionIntent.TogglePrivilegedService) },
             // 连接中不给点：这时候再发一次 bind 只会把状态搅乱
@@ -372,7 +463,7 @@ private fun ServiceActionButtons(state: SessionUiState, onIntent: (SessionIntent
             borderAlpha = if (connected) 0.45f else 0.55f,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(MaaDesignTokens.ButtonHeight.prominent),
+                .height(44.dp),
         ) {
             if (connecting) {
                 CircularProgressIndicator(
@@ -395,29 +486,6 @@ private fun ServiceActionButtons(state: SessionUiState, onIntent: (SessionIntent
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
             )
-        }
-        if (state.remoteAccess.configuredBackend == RemoteBackend.SHIZUKU) {
-            MaaSemanticOutlinedButton(
-                onClick = { onIntent(SessionIntent.OpenShizuku) },
-                semantic = MaterialTheme.colorScheme.secondary,
-                contentAlpha = 1f,
-                borderAlpha = 0.55f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(MaaDesignTokens.ButtonHeight.prominent),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Build,
-                    contentDescription = null,
-                    modifier = Modifier.size(MaaDesignTokens.IconSize.md),
-                )
-                Box(Modifier.size(MaaDesignTokens.Spacing.sm))
-                Text(
-                    stringResource(R.string.permission_open_shizuku),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
         }
     }
 }
@@ -478,21 +546,8 @@ private fun ProjectDiagnosticsCard(state: SessionUiState) {
 }
 
 @Composable
-private fun RunModeCard(state: SessionUiState, onIntent: (SessionIntent) -> Unit) {
-    // 单行：左 "运行模式"，右 当前模式名 + 开关（对齐 MaaMeow）
-    if (BuildConfig.MAFW_FOREGROUND_ALLOWED) {
-        SettingSearchTarget(SettingAnchors.RUN_MODE) { RunModeSwitchCard(state, onIntent) }
-    }
-    // 这两张卡只有前台用得上；后台模式在自己建的虚拟屏上跑，主屏尺寸与控制层都不相干
-    if (state.runMode == RunMode.FOREGROUND) {
-        SettingSearchTarget(SettingAnchors.FOREGROUND_RESOLUTION) { ForegroundResolutionCard(onIntent) }
-        SettingSearchTarget(SettingAnchors.OVERLAY_MODE) { OverlayModeCard(state, onIntent) }
-    }
-}
-
-@Composable
 private fun RunModeSwitchCard(state: SessionUiState, onIntent: (SessionIntent) -> Unit) {
-    MaaCard {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -500,7 +555,7 @@ private fun RunModeSwitchCard(state: SessionUiState, onIntent: (SessionIntent) -
         ) {
             Text(
                 text = stringResource(R.string.settings_run_mode),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyLarge,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,

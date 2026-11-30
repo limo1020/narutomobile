@@ -9,8 +9,9 @@ import kotlin.math.ceil
  */
 class GameFpsAdvisor(
     private val windowSize: Int = DEFAULT_WINDOW_SIZE,
-    private val lowThreshold: Float = LOW_FPS,
-    private val degradedThreshold: Float = DEGRADED_FPS,
+    targetFrameRate: Int = 60,
+    private val lowThreshold: Float = referenceFrameRate(targetFrameRate) * 0.5f,
+    private val degradedThreshold: Float = referenceFrameRate(targetFrameRate) * (5f / 6f),
     minFraction: Float = DEFAULT_MIN_FRACTION,
     private val maxIdleStreak: Int = DEFAULT_MAX_IDLE_STREAK,
 ) {
@@ -27,7 +28,7 @@ class GameFpsAdvisor(
     private var degradedAdvised = false
 
     fun onSample(fps: Float): Advice? {
-        if (fps <= 0f) {
+        if (!fps.isFinite() || fps <= 0f) {
             if (++idleStreak > maxIdleStreak) window.clear()
             return null
         }
@@ -63,5 +64,9 @@ class GameFpsAdvisor(
         const val DEFAULT_MAX_IDLE_STREAK = 3
         const val LOW_FPS = 30f
         const val DEGRADED_FPS = 50f
+
+        // 设置的是虚拟屏上限；游戏可能只支持 60 FPS，不能要求它跑到 90 / 120。
+        private fun referenceFrameRate(target: Int): Float =
+            com.aliothmoon.maafw.constant.PreviewFrameRates.normalize(target).coerceAtMost(60).toFloat()
     }
 }

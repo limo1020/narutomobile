@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.settings
 
 import com.aliothmoon.maafw.privileged.ShizukuInstallHelper
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.runner.RunDurationLimit
 import com.aliothmoon.maafw.update.UpdateChannel
 import com.aliothmoon.preferences.PrefKey
@@ -67,6 +68,13 @@ data class AppSettings(
     @PrefKey(default = "")
     val resolutionPreset: String = "",
 
+    /** 后台游戏与小窗预览的目标帧率；在下一次启动任务时应用。 */
+    @PrefKey(default = "${PreviewFrameRates.DEFAULT}")
+    val previewFrameRate: String = PreviewFrameRates.DEFAULT.toString(),
+
+    @PrefKey(default = "94")
+    val logBackgroundOpacity: String = "94",
+
     /** 调试模式：开启后给特权进程传 isDebug，记录 MaaFramework 详细日志 */
     @PrefKey(default = "false")
     val debugMode: String = "false",
@@ -80,9 +88,17 @@ data class AppSettings(
     @PrefKey(default = "true")
     val saveOnError: String = "true",
 
+    /** 任务失败时自动回主页，确认成功后继续；关闭时停止整轮。 */
+    @PrefKey(default = "true")
+    val recoverAfterFailure: String = "true",
+
+    /** 所有任务的超时保护；受支持的多轮战斗每完成一轮重新计时。 */
+    @PrefKey(default = "30")
+    val taskTimeoutMinutes: String = "30",
+
     /** [com.aliothmoon.maafw.theme.ThemeStyle] 的 name；DEFAULT 暖石蓝，SEMI_DESIGN 取 Semi Design 配色 */
-    @PrefKey(default = "DEFAULT")
-    val themeStyle: String = "DEFAULT",
+    @PrefKey(default = "REFINED")
+    val themeStyle: String = "REFINED",
 
     /** 页面缩放：`auto` 按屏幕推荐，或 80–110 的百分比；见 [com.aliothmoon.maafw.theme.UiScale] */
     @PrefKey(default = "auto")

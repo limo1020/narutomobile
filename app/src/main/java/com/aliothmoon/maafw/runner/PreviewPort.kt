@@ -38,8 +38,8 @@ data class PreviewTouchMarker(
     companion object {
         /** 双指时每根手指的轨迹长度与单指持平 */
         const val MAX_ACTIVE_MARKERS = 16
-        const val TTL_MS = 600L
-        const val CLEANUP_INTERVAL_MS = 100L
+        const val TTL_MS = 360L
+        const val CLEANUP_INTERVAL_MS = 60L
     }
 }
 

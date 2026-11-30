@@ -27,6 +27,15 @@ data class RunnerState(
     val activeExecution: ActiveExecution? = null,
     /** 仅内存；进程重启可清空 */
     val latestResult: ExecutionResult? = null,
+    val resumePoint: RunResumePoint? = null,
+)
+
+/** 当前任务实例的重跑位置，随本次应用会话保留。 */
+data class RunResumePoint(
+    val configurationId: RunConfigurationId,
+    val taskInstanceId: String,
+    val taskName: String,
+    val label: String,
 )
 
 sealed interface RunnerPhase {

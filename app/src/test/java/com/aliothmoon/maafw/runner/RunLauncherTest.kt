@@ -19,6 +19,8 @@ import com.aliothmoon.maafw.i18n.uiTextOf
 import com.aliothmoon.maafw.project.FakeProjectRepository
 import com.aliothmoon.maafw.project.ProjectState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -94,6 +96,30 @@ class RunLauncherTest {
         journal = journal,
         renderText = { text -> (text as? UiText.Verbatim)?.value ?: "<res>" },
     )
+
+    @Test
+    fun `next start waits for the previous cleanup`() = runTest(testDispatcher) {
+        val release = CompletableDeferred<Unit>()
+        var closes = 0
+        val hook = object : RunEnvHook {
+            override val id = "cleanup"
+            override val anchor = Anchor.BeforeDispatch
+            override val order = 0
+            override val gating = false
+            override suspend fun engage(ctx: RunContext) = EngageResult.Engaged(Release {
+                closes++
+                if (closes == 1) release.await()
+            })
+        }
+        val launcher = launcher(backgroundScope, slowStub(backgroundScope), hooks = listOf(hook))
+        assertEquals(RunLaunchResult.Started, launcher.launch(RunTrigger.Manual))
+        advanceTimeBy(201)
+        assertEquals(1, closes)
+        val second = backgroundScope.async { launcher.launch(RunTrigger.Manual) }
+        assertTrue(!second.isCompleted)
+        release.complete(Unit)
+        assertEquals(RunLaunchResult.Started, second.await())
+    }
 
     private fun fastStub(scope: CoroutineScope) = StubRunnerPort(
         scope = scope,

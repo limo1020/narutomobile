@@ -7,6 +7,7 @@ import com.aliothmoon.maafw.ITextInputSink
 import com.aliothmoon.maafw.RemoteService
 import com.aliothmoon.maafw.constant.AppPaths
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
+import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.i18n.UiText
 import com.aliothmoon.maafw.i18n.uiTextFromFramework
@@ -41,6 +42,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 
 /**
@@ -65,6 +68,9 @@ class MaaFrameworkRunnerPort(
     private val servicePort: PrivilegedServicePort,
     /** 取值函数而不是实例：sink → RunJournal → FocusDispatcher → RunnerPort 成环，构造时解析会栈溢出 */
     private val textInputSink: () -> ITextInputSink,
+    private val previewFrameRate: () -> Int = { PreviewFrameRates.DEFAULT },
+    private val recoverAfterFailure: () -> Boolean = { true },
+    private val taskTimeoutMinutes: () -> Int = { TaskExecutionLimits.DEFAULT_MINUTES },
 ) : RunnerPort {
 
     private val _state = MutableStateFlow(RunnerState())
@@ -154,6 +160,7 @@ class MaaFrameworkRunnerPort(
             } else {
                 RunnerState(
                     phase = RunnerPhase.Idle,
+                    resumePoint = current.resumePoint,
                     latestResult = ExecutionResult.Failed(
                         resultReason,
                         current.activeExecution?.taskResults.orEmpty(),
@@ -205,6 +212,7 @@ class MaaFrameworkRunnerPort(
     internal inner class ExecutionCallback(
         private val executionId: String,
         private val taskLabels: Map<String, String>,
+        private val resumePoints: List<RunResumePoint?> = emptyList(),
     ) {
         @Volatile
         private var taskLabel: String? = null
@@ -231,18 +239,45 @@ class MaaFrameworkRunnerPort(
         // 不碰 completedTaskCount：那是 onTaskFinished 的账，两边各记一套会在丢事件时永久漂
         fun onTaskStarted(taskName: String?, index: Int, total: Int) {
             val name = taskName.orEmpty()
-            taskLabel = taskLabels[name]?.takeIf(String::isNotBlank) ?: name
+            taskLabel = resumePoints.getOrNull(index)?.label
+                ?: taskLabels[name]?.takeIf(String::isNotBlank) ?: name
             taskIndex = index
-            updateOwn { it.copy(currentTaskName = name, totalTaskCount = total) }
+            _state.update { current ->
+                val execution = current.activeExecution
+                if (execution?.executionId != executionId) current else current.copy(
+                    activeExecution = execution.copy(currentTaskName = name, totalTaskCount = total),
+                    resumePoint = resumePoints.getOrNull(index),
+                )
+            }
             emit(RunnerEvent.Progress(name, index, total))
         }
 
         fun onTaskFinished(taskName: String?, success: Boolean, message: String?, cancelled: Boolean) {
             val result = TaskResult(taskName.orEmpty(), success, message)
-            updateOwn { execution ->
-                val results = execution.taskResults + result
-                execution.copy(completedTaskCount = results.size, taskResults = results)
+            _state.update { current ->
+                val execution = current.activeExecution
+                if (execution?.executionId != executionId) current else {
+                    val results = execution.taskResults + result
+                    current.copy(
+                        activeExecution = execution.copy(completedTaskCount = results.size, taskResults = results),
+                        resumePoint = if (success) resumePoints.getOrNull(taskIndex + 1) ?: current.resumePoint
+                            else current.resumePoint,
+                    )
+                }
             }
+            // Native PostStop can report a successful cleanup task even when the outer task failed.
+            // Only this authoritative result writes the task's completion sentence.
+            emit(RunnerEvent.Callback(
+                when {
+                    cancelled -> "Tasker.Task.Cancelled"
+                    success -> "Tasker.Task.Succeeded"
+                    else -> "Tasker.Task.Failed"
+                },
+                buildJsonObject {
+                    put("entry", taskName.orEmpty())
+                    put("reason", message.orEmpty())
+                }.toString(),
+            ))
             emit(RunnerEvent.TaskFinished(taskIndex, success, cancelled))
         }
 
@@ -261,15 +296,13 @@ class MaaFrameworkRunnerPort(
             emit(RunnerEvent.ExecutionFinished(result))
             _state.update { current ->
                 if (current.activeExecution?.executionId != executionId) return@update current
-                RunnerState(phase = RunnerPhase.Idle, latestResult = result)
-            }
-        }
-
-        private inline fun updateOwn(crossinline transform: (ActiveExecution) -> ActiveExecution) {
-            _state.update { current ->
-                val execution = current.activeExecution
-                if (execution?.executionId != executionId) return@update current
-                current.copy(activeExecution = transform(execution))
+                val resumePoint = when (result) {
+                    is ExecutionResult.Completed -> null
+                    is ExecutionResult.CompletedWithFailures ->
+                        resumePoints.getOrNull(results.indexOfFirst { !it.success }) ?: current.resumePoint
+                    else -> current.resumePoint
+                }
+                RunnerState(phase = RunnerPhase.Idle, latestResult = result, resumePoint = resumePoint)
             }
         }
 
@@ -294,6 +327,7 @@ class MaaFrameworkRunnerPort(
                 taskLabels = plan.taskLabelMap(),
             ),
             latestResult = null,
+            resumePoint = _state.value.resumePoint,
         )
 
         return withContext(MaaDispatchers.IO) {
@@ -409,6 +443,7 @@ class MaaFrameworkRunnerPort(
         if (!service.setVirtualDisplayMode(mode.displayMode)) {
             return uiTextOf(R.string.msg_reject_switch_display_mode, mode)
         }
+        service.setPreviewFrameRate(PreviewFrameRates.normalize(previewFrameRate()))
         // 主屏模式不建屏也不设分辨率：尺寸是设备当下的物理尺寸，由特权进程侧的采集器供数
         val (width, height) = if (mode == RunMode.BACKGROUND) {
             val preset = resolutionPreset()
@@ -422,7 +457,7 @@ class MaaFrameworkRunnerPort(
             return if (mode == RunMode.FOREGROUND) uiTextOf(R.string.msg_reject_primary_capture) else uiTextOf(R.string.msg_reject_virtual_display)
         }
 
-        bindRunnerCallback(service, ExecutionCallback(executionId, plan.taskLabelMap()))
+        bindRunnerCallback(service, ExecutionCallback(executionId, plan.taskLabelMap(), plan.tasks.indices.map(plan::resumePointAt)))
 
         val payload = RunPlanPayload(
             resourcePaths = plan.resourceBundlePaths().map { File(piRoot, it).absolutePath },
@@ -440,6 +475,12 @@ class MaaFrameworkRunnerPort(
             apkPath = apkPath,
             nativeLibraryDir = nativeLibraryDir,
             piEnv = plan.piEnv,
+            recoverAfterFailure = recoverAfterFailure(),
+            taskTimeoutMinutes = TaskExecutionLimits.normalize(taskTimeoutMinutes()),
+            prepareGameBeforeStart = plan.prepareGameBeforeStart,
+            startPreparation = plan.startPreparation?.let {
+                RuntimeTaskPayload(it.taskName, it.entry, it.pipelineOverrides)
+            },
         )
         if (!service.startRun(runPlanWireJson.encodeToString(payload))) {
             return uiTextOf(R.string.msg_reject_service_rejected)
@@ -463,11 +504,11 @@ class MaaFrameworkRunnerPort(
     private fun failPreparation(reason: UiText, executionId: String, error: Throwable? = null): RunnerCommandResult {
         val next = _state.updateAndGet { current ->
             if (current.phase == RunnerPhase.Preparing) {
-                RunnerState(phase = RunnerPhase.Idle, latestResult = ExecutionResult.Failed(reason))
+                RunnerState(phase = RunnerPhase.Idle, latestResult = ExecutionResult.Failed(reason), resumePoint = current.resumePoint)
             } else if (current.phase == RunnerPhase.Stopping &&
                 current.activeExecution?.executionId == executionId
             ) {
-                RunnerState(phase = RunnerPhase.Idle, latestResult = ExecutionResult.Cancelled(emptyList()))
+                RunnerState(phase = RunnerPhase.Idle, latestResult = ExecutionResult.Cancelled(emptyList()), resumePoint = current.resumePoint)
             } else {
                 current
             }
