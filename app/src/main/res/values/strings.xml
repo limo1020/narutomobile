@@ -717,8 +717,8 @@
     <string name="settings_resolution">后台模式分辨率</string>
     <string name="settings_preview_frame_rate">后台游戏帧率</string>
     <string name="settings_preview_frame_rate_value">%1$d FPS</string>
-    <string name="settings_preview_frame_rate_desc">下一轮生效，实际帧率由设备决定。系统因高温严重限频时，MAN 会停止本轮并暂停启动，降温后需手动开始。</string>
-    <string name="search_keywords_frame_rate">帧率 FPS 刷新率 小窗 省电 温控 发热 20 30 60 90 120</string>
+    <string name="settings_preview_frame_rate_desc">下一轮生效，实际帧率由设备决定。</string>
+    <string name="search_keywords_frame_rate">帧率 FPS 刷新率 小窗 省电 发热 20 30 60 90 120</string>
     <string name="settings_resolution_detail">%1$d×%2$d · %3$d dpi</string>
     <string name="settings_debug_mode">调试模式</string>
     <string name="settings_debug_mode_desc">启用后错误日志记录全部过程，MaaFramework 详细日志从下一轮运行起</string>
@@ -1013,9 +1013,6 @@
     <string name="home_view_tasks">查看任务</string>
     <string name="preview_game">游戏画面</string>
     <string name="preview_open_fullscreen">打开全屏画面</string>
-    <string name="thermal_block_start">系统正因高温严重限频。请等手机降温后，再点「开始任务」。</string>
-    <string name="thermal_stop">系统因高温严重限频，正在停止本轮任务。请退出仍在运行的游戏，降温后手动继续。</string>
-    <string name="thermal_stop_failed">停止任务失败，请立即手动停止任务并退出游戏。</string>
     <string name="power_saving">省电模式</string>
     <string name="power_saving_description">后台游戏目标 20 FPS，小窗预览最高 12 FPS。全屏操作保留原画质。</string>
 </resources>

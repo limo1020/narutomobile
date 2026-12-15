@@ -727,8 +727,8 @@
     <string name="settings_resolution">Background mode resolution</string>
     <string name="settings_preview_frame_rate">Background game frame rate</string>
     <string name="settings_preview_frame_rate_value">%1$d FPS</string>
-    <string name="settings_preview_frame_rate_desc">Applies next run. Actual FPS depends on your device. Severe thermal throttling stops the run and blocks new starts. Restart manually once cool.</string>
-    <string name="search_keywords_frame_rate">frame rate FPS refresh small window preview power saving heat thermal 20 30 60 90 120</string>
+    <string name="settings_preview_frame_rate_desc">Applies next run. Actual FPS depends on your device.</string>
+    <string name="search_keywords_frame_rate">frame rate FPS refresh small window preview power saving heat 20 30 60 90 120</string>
     <string name="settings_resolution_detail">%1$d×%2$d · %3$d dpi</string>
     <string name="settings_debug_mode">Debug mode</string>
     <string name="settings_debug_mode_desc">Records everything in the error log; detailed MaaFramework logs start on the next run</string>
@@ -1026,9 +1026,6 @@
     <string name="home_view_tasks">View tasks</string>
     <string name="preview_game">Game preview</string>
     <string name="preview_open_fullscreen">Open fullscreen preview</string>
-    <string name="thermal_block_start">Android reports severe thermal throttling. Let the device cool, then tap Start again.</string>
-    <string name="thermal_stop">Android reports severe thermal throttling. Stopping this run. Close the game if still running and restart manually once cool.</string>
-    <string name="thermal_stop_failed">Could not stop the run. Stop it manually and close the game.</string>
     <string name="power_saving">Power saving</string>
     <string name="power_saving_description">Targets 20 FPS in the background and up to 12 FPS for small previews. Full-screen resolution is unchanged.</string>
 </resources>

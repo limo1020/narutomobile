@@ -1,8 +1,6 @@
 package com.aliothmoon.maafw.di
 
 import android.app.KeyguardManager
-import android.os.PowerManager
-import com.aliothmoon.maafw.runner.ThermalGuard
 import com.aliothmoon.maafw.MaaDispatchers
 import com.aliothmoon.maafw.config.UserConfigurationStore
 import com.aliothmoon.maafw.config.passwordPlaintexts
@@ -157,15 +155,11 @@ val runnerModule = module {
     single<DisplayHazardProbe> { SystemDisplayHazardProbe(androidContext(), get()) }
 
     single {
-        val thermal = ThermalGuard(
-            androidContext().getSystemService(PowerManager::class.java), get(), get(named<AppCoroutineScope>()),
-        )
         RunLauncher(
             projectRepository = get(),
             configurationStore = get(),
             runnerPort = get(),
             prechecks = listOf(
-                thermal,
                 PrivilegedAccessPrecheck(get(), get()),
                 ForegroundModePrecheck,
                 BackgroundModePrecheck(),
@@ -187,7 +181,6 @@ val runnerModule = module {
                 OverlayClearHook { get<OverlayController>().awaitPanelCleared() },
                 KeepAliveHook(get()),
                 GameFpsHook(get()),
-                thermal,
                 DisplayHazardNoticeHook(get(), get()),
                 WatchdogNoticeHook(
                     watchdogState = get<PermissionGateway>().watchdogState,
