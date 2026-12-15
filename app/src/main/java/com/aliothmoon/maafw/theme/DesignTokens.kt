@@ -226,11 +226,11 @@ val SemiStyleTokens = MaaStyleTokens(
 )
 
 val RefinedStyleTokens = MaaStyleTokens(
-    radii = MaaRadii(card = 12.dp, button = 8.dp, inner = 6.dp, segment = 4.dp, large = 16.dp),
+    radii = MaaRadii(card = 10.dp, button = 9.dp, inner = 7.dp, segment = 5.dp, large = 16.dp),
     cardElevation = 0.dp,
-    cardInnerPadding = 20.dp,
-    pagePadding = 20.dp,
-    sectionSpacing = 16.dp,
+    cardInnerPadding = 16.dp,
+    pagePadding = 18.dp,
+    sectionSpacing = 12.dp,
 )
 
 fun styleTokensOf(style: ThemeStyle): MaaStyleTokens = when (style) {

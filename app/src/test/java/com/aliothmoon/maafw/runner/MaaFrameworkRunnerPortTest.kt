@@ -533,4 +533,27 @@ class MaaFrameworkRunnerPortTest {
         assertFalse(payload.tasks.any { it.entry == "start_up" })
     }
 
+
+    @Test
+    fun rejectedStopRestoresControlsAndAllowsRetry() = runTest(dispatcher) {
+        val service = object : FakePrivilegedService() {
+            var acceptStop = false
+            override fun stopRun() = acceptStop
+        }
+        val (runner, _) = port(this, service)
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan(), "retry"))
+        assertTrue(runner.stop() is RunnerCommandResult.Rejected)
+        assertEquals(RunnerPhase.Running, runner.state.value.phase)
+        service.acceptStop = true
+        assertEquals(RunnerCommandResult.Accepted, runner.stop())
+        assertEquals(RunnerPhase.Stopping, runner.state.value.phase)
+    }
+
+    @Test
+    fun lowPowerTargetReachesTheDisplayBeforeCreation() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service, previewFrameRate = { 20 })
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan(), "eco"))
+        assertEquals(20, service.previewFrameRateAtDisplayStart)
+    }
 }

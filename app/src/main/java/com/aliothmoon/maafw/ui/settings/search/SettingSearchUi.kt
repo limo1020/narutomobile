@@ -2,6 +2,7 @@ package com.aliothmoon.maafw.ui.settings.search
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -146,7 +147,10 @@ fun SettingSearchField(query: String, onQueryChange: (String) -> Unit, modifier:
     ITextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().background(
+            MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium,
+        ),
+        outlineColor = androidx.compose.ui.graphics.Color.Transparent,
         placeholder = stringResource(R.string.settings_search_hint),
         trailingIcon = {
             if (query.isEmpty()) {

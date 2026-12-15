@@ -7,25 +7,23 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -52,7 +50,6 @@ import com.aliothmoon.maafw.runner.RunResumePoint
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaIcons
-import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.theme.OpaqueTheme
 import com.aliothmoon.maafw.ui.components.MaaEmptyState
 import sh.calvin.reorderable.ReorderableItem
@@ -170,7 +167,8 @@ internal fun TaskList(
                                 active.id, task.instanceId, task.taskName, task.label,
                             )))
                         },
-                        modifier = Modifier.animateItem(),
+                        // Let the reorder library track displaced lazy items only while dragging.
+                        modifier = if (arranging) Modifier.animateItem() else Modifier,
                     )
                 }
                 if (instanceId != currentOrder().lastOrNull()) HorizontalDivider(
@@ -213,7 +211,7 @@ internal fun TaskList(
     }
 }
 
-/** 配置标题单独成行，数量、添加和日志入口排列在其下。 */
+/** 标题占用剩余空间，新增和日志入口保持可点。 */
 @Composable
 internal fun ConfigurationSelectorRow(
     active: ResolvedRunConfiguration?,
@@ -225,30 +223,29 @@ internal fun ConfigurationSelectorRow(
     modifier: Modifier = Modifier,
     showLogToggle: Boolean = true,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         ConfigurationSelectorCard(
             active = active, locked = locked, onClick = onSelectConfig,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        if (!locked) IconButton(onClick = onAddTasks, enabled = active != null) {
+            Icon(MaaIcons.Add, stringResource(R.string.tasks_add_task), tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp))
+        }
+        if (showLogToggle) TextButton(
+            onClick = onToggleLog,
+            shape = MaterialTheme.shapes.small,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
         ) {
-            Text(
-                stringResource(R.string.tasks_enabled_count, active?.tasks?.count { it.effectiveEnabled } ?: 0),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            if (!locked) TextButton(onClick = onAddTasks, enabled = active != null) {
-                Icon(MaaIcons.Add, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.tasks_add_task))
-            }
-            if (showLogToggle) TextButton(onClick = onToggleLog) {
-                Text(stringResource(if (logOpen) R.string.tasks_list else R.string.tasks_log))
-            }
+            Text(stringResource(if (logOpen) R.string.tasks_list else R.string.tasks_log))
         }
     }
 }
@@ -268,12 +265,17 @@ private fun ConfigurationSelectorCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = active?.name ?: stringResource(R.string.config_select),
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = active?.name ?: stringResource(R.string.config_select),
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                stringResource(R.string.tasks_enabled_count, active?.tasks?.count { it.effectiveEnabled } ?: 0),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (!locked) Icon(Icons.Outlined.ExpandMore, null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }

@@ -1,12 +1,5 @@
 package com.aliothmoon.maafw.ui.tasks
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -65,7 +57,6 @@ import com.aliothmoon.maafw.i18n.UiText
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.i18n.uiTextPlural
 import com.aliothmoon.maafw.theme.MaaDesignTokens
-import com.aliothmoon.maafw.theme.MaaMotion
 import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.MaaButton
 import com.aliothmoon.maafw.ui.components.MaaCard
@@ -83,24 +74,10 @@ import com.aliothmoon.maafw.ui.components.maaClickable
 import com.aliothmoon.maafw.ui.components.MaaIconButton
 
 private sealed interface ConfigSheetPage {
-    /** 导航深度；AnimatedContent 用 depth 差决定滑入方向 */
-    val depth: Int
-
-    data object Home : ConfigSheetPage {
-        override val depth = 0
-    }
-
-    data class TemplatePreview(val templateName: String) : ConfigSheetPage {
-        override val depth = 1
-    }
-
-    data object CreateEmpty : ConfigSheetPage {
-        override val depth = 1
-    }
-
-    data class Rename(val id: RunConfigurationId) : ConfigSheetPage {
-        override val depth = 1
-    }
+    data object Home : ConfigSheetPage
+    data class TemplatePreview(val templateName: String) : ConfigSheetPage
+    data object CreateEmpty : ConfigSheetPage
+    data class Rename(val id: RunConfigurationId) : ConfigSheetPage
 }
 
 @Composable
@@ -121,22 +98,8 @@ internal fun ConfigurationSheet(
     val existingNames = state.configurationList.map { it.name }
 
     MaaModalSheet(onDismiss = onDismiss) { sheetModifier ->
-        AnimatedContent(
-            targetState = page,
-            transitionSpec = {
-                val forward = targetState.depth > initialState.depth
-                val enter = fadeIn(MaaMotion.enter()) + slideInHorizontally(MaaMotion.enter()) {
-                    if (forward) it / 3 else -it / 3
-                }
-                val exit = fadeOut(MaaMotion.exit()) + slideOutHorizontally(MaaMotion.exit()) {
-                    if (forward) -it / 3 else it / 3
-                }
-                enter.togetherWith(exit)
-            },
-            label = "configSheetPage",
-            modifier = sheetModifier,
-        ) { current ->
-            when (current) {
+        androidx.compose.foundation.layout.Box(sheetModifier) {
+            when (val current = page) {
                 is ConfigSheetPage.Home -> ConfigSheetHomePage(
                     state = state,
                     templates = templates,
@@ -230,13 +193,8 @@ private fun ConfigSheetHomePage(
             onSelect = onTabChange,
         )
         val showTemplates = tab == 1 && templates.isNotEmpty()
-        Crossfade(
-            targetState = showTemplates,
-            animationSpec = MaaMotion.enter(),
-            label = "configSheetTab",
-            modifier = Modifier.weight(1f),
-        ) { templatesPage ->
-            if (!templatesPage) {
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+            if (!showTemplates) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),

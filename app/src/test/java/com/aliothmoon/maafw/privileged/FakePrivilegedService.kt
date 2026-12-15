@@ -79,18 +79,6 @@ open class FakePrivilegedService : RemoteService {
 
     override fun getGameFps(): Float = currentGameFps
 
-    var currentGameAudioMuteState: Int = 0
-    var gameAudioChangeResult: Boolean = true
-    val gameAudioChanges = mutableListOf<Boolean>()
-
-    override fun getGameAudioMuteState(): Int = currentGameAudioMuteState
-
-    override fun setGameAudioMuted(muted: Boolean): Boolean {
-        gameAudioChanges += muted
-        if (gameAudioChangeResult) currentGameAudioMuteState = if (muted) 1 else 0
-        return gameAudioChangeResult
-    }
-
     var smartResolution: Boolean = false
 
     override fun isSmartResolutionEnabled(): Boolean = smartResolution

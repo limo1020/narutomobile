@@ -7,104 +7,67 @@
 #include <android/native_window_jni.h>
 #include <media/NdkImage.h>
 #include <media/NdkImageReader.h>
+#include <mutex>
 
-struct NativeCapturer {
-    AImageReader *reader = nullptr;
-    ANativeWindow *window = nullptr;
-    AImageReader_ImageListener listener{};
-    int width = 0;
-    int height = 0;
-};
+// Serialize setup/release separately from the callback. A rendering frame retains its reader,
+// so a slow EGL swap can never block a display restart or race AImageReader_delete.
+static std::mutex lifecycleMutex;
+static std::mutex callbackMutex;
+static std::shared_ptr<AImageReader> activeReader;
 
-static NativeCapturer *g_capturer = nullptr;
-
-static void onImageAvailable(void *context, AImageReader *reader) {
-    (void) context;
-
+static void onImageAvailable(void *, AImageReader *reader) {
+    std::lock_guard<std::mutex> lock(callbackMutex);
+    if (activeReader.get() != reader) return;
     AImage *image = nullptr;
-    if (AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) {
-        return;
-    }
+    if (AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) return;
+    CapturedImage frame(image, [owner = activeReader](AImage *p) { AImage_delete(p); });
+    if (PublishImage(frame) && IsPreviewEnabled()) DispatchPreview();
+}
 
-    AHardwareBuffer *hb = nullptr;
-    if (AImage_getHardwareBuffer(image, &hb) == AMEDIA_OK && hb) {
-        WriteHardwareBufferToFrame(hb);
+static void releaseLocked() {
+    std::shared_ptr<AImageReader> old;
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex);
+        old = std::move(activeReader);
     }
-
-    bool handedOver = false;
-    if (IsPreviewEnabled()) {
-        handedOver = DispatchPreview(image);
-    }
-
-    if (!handedOver) {
-        AImage_delete(image);
-    }
+    if (old) AImageReader_setImageListener(old.get(), nullptr);
+    DrainPreviewQueue();
+    ReleaseFrameBuffers();
+    if (old) BlankPreview(GetFrameCount());
 }
 
 jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
-    ReleaseNativeCapturer();
-    InitFrameBuffers(width, height);
-
-    g_capturer = new NativeCapturer();
-    g_capturer->width = width;
-    g_capturer->height = height;
-
+    std::lock_guard<std::mutex> lock(lifecycleMutex);
+    releaseLocked();
+    AImageReader *reader = nullptr;
+    // One latest + one being displayed + one pending + two slots for acquireLatestImage.
     media_status_t status = AImageReader_newWithUsage(
             width, height, AIMAGE_FORMAT_RGBA_8888,
             AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 5,
-            &g_capturer->reader);
-    if (status != AMEDIA_OK) {
+            &reader);
+    if (status != AMEDIA_OK || !reader) {
         LOGE("AImageReader_newWithUsage failed: %d", status);
-        delete g_capturer;
-        g_capturer = nullptr;
-        ReleaseFrameBuffers();
         return nullptr;
     }
-
-    g_capturer->listener.context = g_capturer;
-    g_capturer->listener.onImageAvailable = onImageAvailable;
-    status = AImageReader_setImageListener(g_capturer->reader, &g_capturer->listener);
-    if (status != AMEDIA_OK) {
-        LOGE("SetupNativeCapturer: AImageReader_setImageListener failed: %d", status);
-        AImageReader_delete(g_capturer->reader);
-        delete g_capturer;
-        g_capturer = nullptr;
-        ReleaseFrameBuffers();
+    std::shared_ptr<AImageReader> owner(reader, AImageReader_delete);
+    ANativeWindow *window = nullptr;
+    AImageReader_ImageListener listener{nullptr, onImageAvailable};
+    if (AImageReader_getWindow(reader, &window) != AMEDIA_OK || !window ||
+        AImageReader_setImageListener(reader, &listener) != AMEDIA_OK) {
+        LOGE("Failed to attach capture window or listener");
         return nullptr;
     }
-
-    status = AImageReader_getWindow(g_capturer->reader, &g_capturer->window);
-    if (status != AMEDIA_OK || !g_capturer->window) {
-        LOGE("SetupNativeCapturer: AImageReader_getWindow failed: status=%d, window=%p",
-             status, g_capturer->window);
-        AImageReader_setImageListener(g_capturer->reader, nullptr);
-        AImageReader_delete(g_capturer->reader);
-        delete g_capturer;
-        g_capturer = nullptr;
-        ReleaseFrameBuffers();
-        return nullptr;
+    jobject surface = ANativeWindow_toSurface(env, window);
+    if (!surface) return nullptr;
+    InitFrameBuffers(width, height);
+    {
+        std::lock_guard<std::mutex> guard(callbackMutex);
+        activeReader = std::move(owner);
     }
-
-    return ANativeWindow_toSurface(env, g_capturer->window);
+    return surface;
 }
 
 void ReleaseNativeCapturer() {
-    DrainPreviewQueue();
-
-    if (g_capturer) {
-        if (g_capturer->reader) {
-            AImageReader_setImageListener(g_capturer->reader, nullptr);
-        }
-        if (g_capturer->reader) {
-            AImageReader_delete(g_capturer->reader);
-        }
-
-        delete g_capturer;
-        g_capturer = nullptr;
-        LOGI("NativeCapturer released");
-    }
-
-    // 那块屏没了，预览上留着的是它的最后一帧；listener 已摘，帧计数不会再变
-    BlankPreview(GetFrameCount());
-    ReleaseFrameBuffers();
+    std::lock_guard<std::mutex> lock(lifecycleMutex);
+    releaseLocked();
 }

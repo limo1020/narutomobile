@@ -1,7 +1,5 @@
 package com.aliothmoon.maafw.ui.tasks
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.AlignmentLine
@@ -50,8 +47,6 @@ import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.ResolvedConfiguredTask
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.theme.MaaDesignTokens
-import com.aliothmoon.maafw.theme.MaaMotion
-import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.MaaPiIcon
 import com.aliothmoon.maafw.ui.components.MaaSkipReason
 import com.aliothmoon.maafw.ui.components.maaClickable
@@ -111,25 +106,14 @@ internal fun TaskRow(
     onArrange: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val contentAlpha by animateFloatAsState(
-        // 跳过的任务勾没勾都跑不了，不按勾选调淡
-        targetValue = if (task.enabled || task.skipped) 1f else DisabledTaskAlpha,
-        animationSpec = MaaMotion.enter(),
-        label = "taskContentAlpha",
-    )
-    val dragElevation by animateDpAsState(
-        targetValue = if (isDragging) MaaTheme.style.dragElevation else 0.dp,
-        animationSpec = MaaMotion.enter(),
-        label = "dragElevation",
-    )
+    val contentAlpha = if (task.enabled || task.skipped) 1f else DisabledTaskAlpha
     val startEnabled = canStart && !arranging && !locked && !isDragging && task.effectiveEnabled
     Surface(
         modifier = modifier
-            .shadow(elevation = dragElevation, shape = MaterialTheme.shapes.medium)
-            .maaClickable(enabled = task.hasOptions, pressScale = false, shape = MaterialTheme.shapes.medium, onClick = onClick),
+            .maaClickable(enabled = task.hasOptions && !arranging, shape = MaterialTheme.shapes.medium, onClick = onClick),
         color = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
     ) {
-      Column(Modifier.padding(horizontal = 4.dp, vertical = 5.dp)) {
+      Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -179,7 +163,7 @@ internal fun TaskRow(
                 icon = Icons.Outlined.PowerSettingsNew,
                 contentDescription = stringResource(R.string.tasks_start_from_here_description, task.label),
                 enabled = startEnabled,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onStartFromHere,
             )
             if (arranging) {

@@ -1,11 +1,6 @@
 package com.aliothmoon.maafw.ui.tasks
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +39,7 @@ internal fun TaskWorkspace(
     /** 主 pager 会预组合相邻页：停在别的页、或二级页盖在上面时，收日志不该抢走返回键 */
     backEnabled: Boolean,
     modifier: Modifier = Modifier,
+    preview: (@Composable () -> Unit)? = null,
 ) {
     val locked = state.configurationLocked
     val active = state.activeConfiguration
@@ -57,7 +53,7 @@ internal fun TaskWorkspace(
 
     Column(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
     ) {
         ConfigurationSelectorRow(
             active = active,
@@ -69,6 +65,7 @@ internal fun TaskWorkspace(
             showLogToggle = showLogToggle,
         )
 
+        preview?.invoke()
         if (showLogToggle) {
             RunStatusCard(runner = state.runner, onShowProblems = {
                 problemRequest++
@@ -76,47 +73,21 @@ internal fun TaskWorkspace(
             })
         }
 
-        if (showLogToggle) {
-            AnimatedContent(
-                targetState = logOpen,
-                transitionSpec = {
-                    fadeIn(tween(140)).togetherWith(fadeOut(tween(100)))
-                },
-                label = "tasksBody",
-                modifier = Modifier.weight(1f),
-            ) { open ->
-                TaskWorkspaceBody(
-                    logOpen = open,
-                    running = state.runner.phase.isBusy,
-                    canStart = state.canStart,
-                    active = active,
-                    locked = locked,
-                    runLog = runLog,
-                    logBackgroundOpacity = state.logBackgroundOpacity,
-                    problemRequest = problemRequest,
-                    onExportLogs = onExportLogs,
-                    onIntent = onIntent,
-                    onRequestAddTasks = { showAddTasks = true },
-                    onEditTask = { editingTaskInstanceId = it },
-                )
-            }
-        } else {
-            TaskWorkspaceBody(
-                logOpen = false,
-                running = state.runner.phase.isBusy,
-                canStart = state.canStart,
-                active = active,
-                locked = locked,
-                runLog = runLog,
-                logBackgroundOpacity = state.logBackgroundOpacity,
-                problemRequest = problemRequest,
-                onExportLogs = onExportLogs,
-                onIntent = onIntent,
-                onRequestAddTasks = { showAddTasks = true },
-                onEditTask = { editingTaskInstanceId = it },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        TaskWorkspaceBody(
+            logOpen = logOpen,
+            running = state.runner.phase.isBusy,
+            canStart = state.canStart,
+            active = active,
+            locked = locked,
+            runLog = runLog,
+            logBackgroundOpacity = state.logBackgroundOpacity,
+            problemRequest = problemRequest,
+            onExportLogs = onExportLogs,
+            onIntent = onIntent,
+            onRequestAddTasks = { showAddTasks = true },
+            onEditTask = { editingTaskInstanceId = it },
+            modifier = Modifier.weight(1f),
+        )
     }
 
     BackHandler(enabled = logOpen && backEnabled) { showRunLog = false }

@@ -117,7 +117,7 @@ private val BlueDark = createDarkColorScheme(
     onPrimaryContainer = Color(0xFFDBEAFE)
 )
 
-/** 可选主题风格；REFINED 使用冷灰表面、蓝灰操作色与更舒展的排版。 */
+/** 可选主题风格；REFINED 使用靛蓝与琥珀色。 */
 enum class ThemeStyle { DEFAULT, SEMI_DESIGN, REFINED }
 
 // Semi Design 默认主题配色；色值取自 @douyinfe/semi-theme-default 的 _palette.scss / global.scss

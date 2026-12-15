@@ -1,11 +1,5 @@
 package com.aliothmoon.maafw.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,8 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.res.painterResource
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -75,25 +70,14 @@ import com.aliothmoon.maafw.domain.DiagnosticSeverity
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaIcons
-import com.aliothmoon.maafw.theme.MaaMotion
 import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.theme.LocalOpaqueColorScheme
 import com.aliothmoon.maafw.theme.MaaTone
 import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.ui.i18n.asUiText
 
-// 不依赖组合，提到文件级免得每次重组重建一整套 transition
-// 只 expand/shrink 会把不透明的文字裁一半，必须配 fade；Alignment.Top 不能省——
-// 默认 Bottom 展开时先冒出正文末行
-internal val CardExpand = expandVertically(
-    animationSpec = MaaMotion.enter(MaaMotion.DURATION_SHORT),
-    expandFrom = Alignment.Top,
-) + fadeIn(MaaMotion.enter(MaaMotion.DURATION_SHORT))
-
-internal val CardCollapse = shrinkVertically(
-    animationSpec = MaaMotion.exit(MaaMotion.DURATION_SHORT),
-    shrinkTowards = Alignment.Top,
-) + fadeOut(MaaMotion.exit(MaaMotion.DURATION_SHORT))
+internal val CardExpand = androidx.compose.animation.EnterTransition.None
+internal val CardCollapse = androidx.compose.animation.ExitTransition.None
 
 /**
  * [collapsible] 要求有 [title]：折叠靠点标题行，没标题就没有可点的表头
@@ -112,7 +96,10 @@ fun MaaCard(
     /** 收起时贴着箭头展示的单行摘要；展开后隐藏——正文自己会说明当前选择 */
     summary: String? = null,
     // 分组内边距跟随当前主题。
-    contentPadding: PaddingValues = PaddingValues(MaaTheme.style.cardInnerPadding),
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = MaaTheme.style.cardInnerPadding,
+        vertical = if (collapsible) 12.dp else MaaTheme.style.cardInnerPadding,
+    ),
     /** 非空且变了就展开一次（设置搜索定位用）；不锁定，用户之后照样能收起 */
     revealToken: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -140,28 +127,21 @@ fun MaaCard(
                     if (MaaTheme.themeStyle == ThemeStyle.REFINED) MaaDesignTokens.Spacing.md else MaaDesignTokens.Spacing.sm,
                 ),
             ) {
-                // 动画状态放在 chevron 内部：不可折叠的卡片压根不组合它，也就不必付一个
-                // Animatable 与常驻协程（全仓 24 个调用点里只有 8 个可折叠）
                 val chevron: @Composable () -> Unit = {
-                    val rotation by animateFloatAsState(
-                        targetValue = if (expanded) 180f else 0f,
-                        animationSpec = MaaMotion.enter(MaaMotion.DURATION_SHORT),
-                        label = "chevron",
-                    )
                     Icon(
                         imageVector = MaaIcons.ChevronDown,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .size(MaaDesignTokens.IconSize.sm)
-                            .rotate(rotation),
+                            .rotate(if (expanded) 180f else 0f),
                     )
                 }
                 when {
                     // trailing 已占住表头右侧，此时只有箭头本身可点，避免与开关抢同一片区域
                     trailing != null -> MaaLabeledControlRow(
                         label = title.orEmpty(),
-                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelStyle = if (canCollapse) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
                         leading = leading,
                         trailing = {
                             Row(
@@ -170,8 +150,6 @@ fun MaaCard(
                             ) {
                                 trailing()
                                 if (canCollapse) {
-                                    // 表头折叠开关不挂 maaClickable：0.97 缩放对整行标题太闹，
-                                    // 退回无涟漪的普通 clickable
                                     Box(
                                         Modifier.clickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -187,10 +165,9 @@ fun MaaCard(
 
                     title != null -> {
                         val toggle = if (canCollapse) {
-                            Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { expanded = !expanded }
+                            Modifier.cardRowClickable(LocalCardRowBleed.current, enabled = true) {
+                                expanded = !expanded
+                            }.defaultMinSize(minHeight = 30.dp)
                         } else {
                             Modifier
                         }
@@ -203,7 +180,7 @@ fun MaaCard(
                                 horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
                             ) {
                                 leading?.invoke()
-                                Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text(text = title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                                 Row(
                                     modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +200,7 @@ fun MaaCard(
                         } else {
                             MaaLabeledControlRow(
                                 label = title,
-                                labelStyle = MaterialTheme.typography.titleMedium,
+                                labelStyle = if (canCollapse) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
                                 leading = leading,
                                 modifier = toggle,
                                 trailing = { if (canCollapse) chevron() },
@@ -232,7 +209,7 @@ fun MaaCard(
                     }
                 }
                 if (canCollapse) {
-                    AnimatedVisibility(visible = expanded, enter = CardExpand, exit = CardCollapse) {
+                    if (expanded) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
                             content = content,
@@ -255,7 +232,7 @@ val LocalCardRowBleed = staticCompositionLocalOf { 0.dp }
 /** 横向外扩 [bleed]，占位宽度不变；随后补回同样的内边距，内容位置不动 */
 fun Modifier.cardRowClickable(bleed: Dp, enabled: Boolean = true, onClick: () -> Unit): Modifier =
     horizontalBleed(bleed)
-        .maaClickable(enabled = enabled, pressScale = false, onClick = onClick)
+        .maaClickable(enabled = enabled, onClick = onClick)
         .padding(horizontal = bleed)
 
 internal fun Modifier.horizontalBleed(bleed: Dp): Modifier =
@@ -326,7 +303,7 @@ fun MaaOutlinedButton(
     MaaButtonSurface(onClick, modifier, enabled, shape, colors, border, contentPadding, content)
 }
 
-/** 不借用窗口级的原生 ripple；按压层、缩放与取消均归当前按钮所有。 */
+/** 不借用窗口级的原生 ripple；按压与取消均归当前按钮所有。 */
 @Composable
 private fun MaaButtonSurface(
     onClick: () -> Unit,
@@ -343,7 +320,6 @@ private fun MaaButtonSurface(
     val foreground = if (enabled) colors.contentColor else colors.disabledContentColor
     Surface(
         modifier = modifier.minimumInteractiveComponentSize()
-            .maaButtonFeedback(source, enabled)
             .clip(shape)
             .clickable(
                 interactionSource = source,
@@ -439,9 +415,11 @@ fun MaaSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    @DrawableRes icon: Int? = null,
 ) {
     MaaLabeledControlRow(
         label = label,
+        leading = icon?.let { { LineIcon(it) } },
         modifier = modifier,
         trailing = {
             MaaSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
@@ -510,7 +488,7 @@ fun MaaCardSurface(
     )
 }
 
-/** 未选中态走调色板的 `switchOff`：outline 与轨道同色会糊，onSurfaceVariant 又压得慌 */
+/** A 40 × 24 track with a full-size touch target. No animation or offscreen layer. */
 @Composable
 fun MaaSwitch(
     checked: Boolean,
@@ -518,15 +496,42 @@ fun MaaSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled,
-        colors = SwitchDefaults.colors(
-            uncheckedThumbColor = MaaTheme.palette.switchOff,
-            uncheckedBorderColor = MaaTheme.palette.switchOff,
-        ),
+    val colors = MaterialTheme.colorScheme
+    val track = if (checked) colors.primary else colors.outline
+    val thumb = if (checked) colors.onPrimary else colors.surface
+    Box(
+        modifier.toggleable(
+            value = checked, enabled = enabled, role = Role.Switch,
+            interactionSource = null, indication = MaaPressIndication(CircleShape),
+            onValueChange = onCheckedChange,
+        ).minimumInteractiveComponentSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(40.dp, 24.dp).background(
+                track.copy(alpha = if (enabled) 1f else 0.42f), CircleShape,
+            ).padding(3.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Box(Modifier.size(18.dp).background(thumb, CircleShape))
+        }
+    }
+}
+
+@Composable
+internal fun LineIcon(@DrawableRes icon: Int) {
+    Icon(
+        painter = painterResource(icon), contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
+    )
+}
+
+@Composable
+internal fun SectionLabel(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 2.dp, top = 6.dp),
     )
 }
 

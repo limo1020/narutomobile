@@ -3,6 +3,7 @@ package com.aliothmoon.maafw.ui.tasks
 import com.aliothmoon.maafw.settings.search.SettingAnchors
 import com.aliothmoon.maafw.ui.settings.search.SettingSearchTarget
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,13 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.outlined.Nightlight
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -90,13 +91,13 @@ internal fun RunnerToggleButton(
         ) {
             val toggleModifier = Modifier.weight(1f).heightIn(min = 50.dp)
             if (phase.isBusy) {
-                // 停止是破坏性动作，语义色取 error；对齐 HomeScreen 服务开关那套描边配比
                 MaaSemanticOutlinedButton(
                     onClick = { onIntent(SessionIntent.Stop) },
                     semantic = MaterialTheme.colorScheme.primary,
                     filled = MaaTheme.themeStyle == ThemeStyle.REFINED,
                     enabled = phase != RunnerPhase.Stopping,
                     modifier = toggleModifier,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
                     if (phase == RunnerPhase.Preparing || phase == RunnerPhase.Stopping) {
                         CircularProgressIndicator(
@@ -106,6 +107,10 @@ internal fun RunnerToggleButton(
                                 MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                         )
                         Box(Modifier.size(MaaDesignTokens.Spacing.sm))
+                    }
+                    if (phase == RunnerPhase.Running) {
+                        Icon(Icons.Filled.Stop, null, modifier = Modifier.size(21.dp))
+                        Box(Modifier.size(5.dp))
                     }
                     Text(
                         stringResource(
@@ -132,11 +137,14 @@ internal fun RunnerToggleButton(
                         ButtonDefaults.buttonColors()
                     },
                     modifier = toggleModifier,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text(stringResource(R.string.runner_start))
+                    Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(21.dp))
+                    Box(Modifier.size(5.dp))
+                    Text(stringResource(R.string.runner_start), maxLines = 1)
                 }
             }
-            // 展开时描边与文字一起转 primary，让按钮自己表示面板的开合
+            // 面板展开时强调快捷入口。
             val accent = if (quickOptionsOpen) {
                 MaterialTheme.colorScheme.primary
             } else {
@@ -153,7 +161,7 @@ internal fun RunnerToggleButton(
                 ),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.MoreVert,
+                    painter = painterResource(R.drawable.man_sliders),
                     contentDescription = null,
                     modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
                 )
@@ -201,6 +209,7 @@ internal fun TasksQuickOptionsPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(com.aliothmoon.maafw.theme.NightInk.copy(alpha = 0.30f))
             .clickable(interactionSource = scrimInteraction, indication = null, onClick = onDismiss),
     ) {
         Surface(
@@ -216,8 +225,7 @@ internal fun TasksQuickOptionsPanel(
                 // 吞掉卡片上的点击，否则会穿到下面的 scrim 上把自己关掉
                 .clickable(interactionSource = cardInteraction, indication = null, onClick = {}),
             shape = RoundedCornerShape(MaaTheme.style.radii.card),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outlineVariant),
+            color = com.aliothmoon.maafw.theme.LocalOpaqueColorScheme.current?.surface ?: MaterialTheme.colorScheme.surface,
             shadowElevation = MaaTheme.style.cardElevation,
         ) {
             Column(
@@ -297,13 +305,6 @@ internal fun TasksQuickOptionsPanel(
                 }
 
                 GroupLabel(stringResource(R.string.quick_settings_title))
-                SettingToggleRow(
-                    icon = Icons.Outlined.VolumeOff,
-                    label = stringResource(R.string.game_audio_mute),
-                    checked = state.gameMuted == true,
-                    enabled = state.privilegedServiceConnected && state.gameMuted != null && !state.gameAudioChanging,
-                    onCheckedChange = { onIntent(SessionIntent.SetGameMuted(it)) },
-                )
                 if (state.runMode == RunMode.BACKGROUND) {
                     SettingSearchTarget(SettingAnchors.SCREEN_SAVER) {
                         SettingToggleRow(
@@ -386,14 +387,9 @@ private fun GroupLabel(text: String) {
 private val PanelBottomInset = 72.dp
 
 /** 动作块高度；比一行文字略高，两块并排时才不显得挤 */
-private val ActionTileHeight = 36.dp
+private val ActionTileHeight = 44.dp
 
-/**
- * 一格动作：底色与描边都从 accent 派生
- *
- * 不用 Button：它的 40dp 最小高度与填充色会让两三格并排时喧宾夺主，
- * 而这些是次级动作，主操作是旁边那颗开始
- */
+/** 行高跟随文字，高字号下允许标签折行。 */
 @Composable
 private fun ActionTile(
     icon: ImageVector,
@@ -407,16 +403,13 @@ private fun ActionTile(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(ActionTileHeight),
+        modifier = modifier.heightIn(min = ActionTileHeight),
         shape = RoundedCornerShape(MaaTheme.style.radii.inner),
-        color = tint.copy(alpha = 0.08f),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(MaaDesignTokens.Separator.thickness, tint.copy(alpha = 0.2f)),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = MaaDesignTokens.Spacing.sm),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
         ) {
@@ -452,7 +445,8 @@ private fun SettingToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(vertical = MaaDesignTokens.Spacing.xs),
+            .heightIn(min = 42.dp)
+            .padding(horizontal = 6.dp, vertical = MaaDesignTokens.Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
     ) {

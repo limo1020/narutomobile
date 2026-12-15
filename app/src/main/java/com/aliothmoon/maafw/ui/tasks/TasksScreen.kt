@@ -4,20 +4,22 @@ import androidx.compose.runtime.LaunchedEffect
 import com.aliothmoon.maafw.settings.search.SettingLocation
 import com.aliothmoon.maafw.ui.settings.search.pendingSearchLocation
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import android.graphics.Rect
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.verticalScroll
+import com.aliothmoon.maafw.theme.NightInk
+import com.aliothmoon.maafw.theme.Sunlight
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +55,6 @@ import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaTheme
-import com.aliothmoon.maafw.theme.MaaMotion
 import com.aliothmoon.maafw.ui.components.MaaOutlinedButton
 import com.aliothmoon.maafw.ui.pip.LocalIsInPip
 import com.aliothmoon.maafw.ui.pip.PipController
@@ -85,12 +86,8 @@ fun TasksScreen(
     onIntent: (SessionIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Crossfade(
-        targetState = state.projectState,
-        animationSpec = MaaMotion.enter(),
-        modifier = modifier,
-    ) { projectState ->
-        when (projectState) {
+    Box(modifier = modifier) {
+        when (state.projectState) {
             is ProjectState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -210,17 +207,14 @@ internal fun TasksContent(
                     .padding(padding)
                     .padding(horizontal = MaaTheme.style.pagePadding),
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = MaaDesignTokens.Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
-                ) {
+                val previewStrip: @Composable () -> Unit = {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = previewContent != null, onClick = onEnterFullscreen),
+                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                            .background(NightInk)
+                            .clickable(enabled = previewContent != null, onClick = onEnterFullscreen)
+                            .padding(start = 6.dp, top = 6.dp, end = 14.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CompositionLocalProvider(LocalPreviewCompact provides true) {
                             LivePreview(
@@ -230,40 +224,63 @@ internal fun TasksContent(
                                 watchdogState = state.watchdogState,
                                 content = previewContent.takeUnless { pipActive },
                                 onEnterFullscreen = onEnterFullscreen,
-                                modifier = Modifier.width(136.dp).height(78.dp),
+                                modifier = Modifier.width(120.dp).height(68.dp),
                                 onBoundsChanged = { if (!pipActive) previewBounds.value = it },
                             )
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(R.string.preview_game), style = MaterialTheme.typography.titleSmall)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.preview_game), style = MaterialTheme.typography.titleSmall, color = Color.White)
                             WatchdogStatusBadge(state.watchdogState, compact = true)
                             Text(
-                                stringResource(R.string.preview_fps_target, state.previewFrameRate),
+                                stringResource(R.string.preview_fps_target, state.effectiveFrameRate),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color(0xFFBFCCE6),
                             )
                         }
                         Icon(Icons.Outlined.OpenInFull, stringResource(R.string.preview_open_fullscreen),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            tint = Sunlight, modifier = Modifier.size(20.dp))
                     }
-                    TaskWorkspace(
+                }
+                val controls: @Composable () -> Unit = {
+                    RunnerToggleButton(
                         state = state,
-                        runLog = runLog,
-                        onExportLogs = onExportLogs,
+                        quickOptionsOpen = showQuickOptions,
                         onIntent = onIntent,
-                        showLogToggle = true,
-                        backEnabled = backEnabled,
-                        modifier = Modifier.weight(1f),
+                        onToggleQuickOptions = { showQuickOptions = !showQuickOptions },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = MaaDesignTokens.Spacing.sm),
                     )
                 }
-                Spacer(Modifier.height(MaaDesignTokens.Spacing.xs))
-                RunnerToggleButton(
-                    state = state,
-                    quickOptionsOpen = showQuickOptions,
-                    onIntent = onIntent,
-                    onToggleQuickOptions = { showQuickOptions = !showQuickOptions },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = MaaDesignTokens.Spacing.sm),
-                )
+                val landscape = androidx.compose.ui.platform.LocalConfiguration.current.let {
+                    it.screenWidthDp >= 600 && it.screenHeightDp < 520 && !pipActive
+                }
+                Row(
+                    Modifier.fillMaxSize().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (landscape) {
+                        Column(
+                            Modifier.weight(0.43f).fillMaxSize()
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            previewStrip()
+                            controls()
+                        }
+                    }
+                    Column(Modifier.weight(if (landscape) 0.57f else 1f)) {
+                        TaskWorkspace(
+                            state = state,
+                            runLog = runLog,
+                            onExportLogs = onExportLogs,
+                            onIntent = onIntent,
+                            showLogToggle = true,
+                            backEnabled = backEnabled,
+                            modifier = Modifier.weight(1f),
+                            preview = if (landscape) null else previewStrip,
+                        )
+                        if (!landscape) controls()
+                    }
+                }
             }
         }
         BackHandler(enabled = showQuickOptions && backEnabled) { showQuickOptions = false }

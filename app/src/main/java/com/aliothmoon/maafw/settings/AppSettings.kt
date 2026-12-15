@@ -68,7 +68,10 @@ data class AppSettings(
     @PrefKey(default = "")
     val resolutionPreset: String = "",
 
-    /** 后台游戏与小窗预览的目标帧率；在下一次启动任务时应用。 */
+    @PrefKey(default = "true")
+    val lowPowerMode: String = "true",
+
+    /** 关闭省电模式后使用的原始目标帧率。 */
     @PrefKey(default = "${PreviewFrameRates.DEFAULT}")
     val previewFrameRate: String = PreviewFrameRates.DEFAULT.toString(),
 

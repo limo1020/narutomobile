@@ -3,24 +3,17 @@ package com.aliothmoon.maafw.ui.settings
 import com.aliothmoon.maafw.settings.search.SettingAnchors
 import com.aliothmoon.maafw.settings.search.SettingsSections
 import com.aliothmoon.maafw.ui.settings.search.sectionRevealToken
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.OptionValue
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
-import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.MaaCard
 import com.aliothmoon.maafw.ui.components.MaaDescriptionPanel
 import com.aliothmoon.maafw.ui.components.MaaMarkdown
@@ -37,39 +30,11 @@ internal fun TaskSettingsGroup(state: SessionUiState, onIntent: (SessionIntent) 
     val hasResource = state.resourceOptions.isNotEmpty() && state.environment?.resource != null
     val hasController = state.controllerOptions.isNotEmpty() && state.environment?.controller != null
     if (state.globalOptions.isEmpty() && state.settingSections.isEmpty() && !hasResource && !hasController) return
-    // 浅色下 surfaceContainer 与页面底几乎同色（Semi 浅色干脆都是白），只靠底色分不出边界：
-    // 底色抬一档，再补一圈与卡片同款的描边
-    Surface(
-        shape = RoundedCornerShape(MaaTheme.style.radii.large),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(
-            modifier = Modifier.padding(MaaDesignTokens.Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
-        ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = MaaDesignTokens.Spacing.xs,
-                    vertical = MaaDesignTokens.Spacing.xs,
-                ),
-                verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.xxs),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_group_task),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(R.string.settings_group_task_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TaskSettingCards(state, onIntent)
-            ResourceOptionCard(state, onIntent)
-            ControllerOptionCard(state, onIntent)
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
+        com.aliothmoon.maafw.ui.components.SectionLabel(stringResource(R.string.settings_group_task))
+        TaskSettingCards(state, onIntent)
+        ResourceOptionCard(state, onIntent)
+        ControllerOptionCard(state, onIntent)
     }
 }
 
@@ -114,6 +79,7 @@ private fun TaskSettingCards(state: SessionUiState, onIntent: (SessionIntent) ->
     MaaCard(
         title = stringResource(R.string.settings_section_global_option),
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.PI_GLOBAL),
     ) {
         OptionEditorList(
@@ -137,6 +103,7 @@ private fun ResourceOptionCard(state: SessionUiState, onIntent: (SessionIntent) 
     MaaCard(
         title = stringResource(R.string.settings_section_resource_option),
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.PI_RESOURCE),
     ) {
         OptionEditorList(
@@ -158,6 +125,7 @@ private fun ControllerOptionCard(state: SessionUiState, onIntent: (SessionIntent
     MaaCard(
         title = stringResource(R.string.settings_section_controller_option),
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.PI_CONTROLLER),
     ) {
         OptionEditorList(

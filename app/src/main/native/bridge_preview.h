@@ -3,13 +3,12 @@
 
 #include "bridge_internal.h"
 
-#include <media/NdkImage.h>
 
 void SetPreviewSurface(JNIEnv *env, jobject jSurface);
 void SetPreviewFrameRate(int framesPerSecond);
 void ShutdownPreview(JNIEnv *env);
 bool IsPreviewEnabled();
-bool DispatchPreview(AImage *image);
+void DispatchPreview();
 void DrainPreviewQueue();
 
 // 预览直接画 AImage，不经过帧缓冲；帧缓冲换成黑帧时要另外把它画黑，否则还停在残影上

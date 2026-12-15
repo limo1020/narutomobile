@@ -1,7 +1,6 @@
 package com.aliothmoon.maafw.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -18,7 +17,7 @@ import androidx.compose.ui.node.currentValueOf
 import kotlinx.coroutines.launch
 
 /**
- * 全局唯一的按下反馈：按下时在组件轮廓内铺一层内容色，松手淡出
+ * 全局唯一的按下反馈：按下时在组件轮廓内铺一层内容色，松手恢复
  *
  * 不用 Material 的 ripple()：它在 Android 上借窗口级的 RippleHostView 池（每窗口 5 个）画原生
  * RippleDrawable，池满后轮转把宿主转给新按下的组件，旧组件缓存的绘制指令里还留着那个宿主，
@@ -39,19 +38,16 @@ class MaaPressIndication(private val shape: Shape = RectangleShape) : Indication
 
 /** M3 按下态的状态层不透明度 */
 private const val PressedAlpha = 0.07f
-private val PressIn = tween<Float>(durationMillis = 65)
-private val PressOut = tween<Float>(durationMillis = 120)
-
 private class MaaPressIndicationNode(
     private val interactionSource: InteractionSource,
     private val shape: Shape,
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
-    private var progress = Animatable(0f)
+    private var pressed = false
 
     override fun onAttach() {
         coroutineScope.launch {
-            // 同一节点可能叠着几次按下（多指），全部松开才淡出
+            // 同一节点可能叠着几次按下（多指），全部松开才复原
             val presses = mutableListOf<PressInteraction.Press>()
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
@@ -60,25 +56,23 @@ private class MaaPressIndicationNode(
                     is PressInteraction.Cancel -> presses -= interaction.press
                     else -> return@collect
                 }
-                val pressed = presses.isNotEmpty()
-                launch { progress.animateTo(if (pressed) 1f else 0f, if (pressed) PressIn else PressOut) }
+                if (pressed != presses.isNotEmpty()) {
+                    pressed = presses.isNotEmpty()
+                    invalidateDraw()
+                }
             }
         }
     }
 
-    /** 脱离时动画协程已随作用域取消，残留的中间值不能带到复用后的下一个组件上 */
-    override fun onDetach() {
-        progress = Animatable(0f)
-    }
+    override fun onDetach() { pressed = false }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        val value = progress.value
-        if (value <= 0f) return
+        if (!pressed) return
         drawOutline(
             outline = shape.createOutline(size, layoutDirection, this),
             color = currentValueOf(LocalContentColor),
-            alpha = PressedAlpha * value,
+            alpha = PressedAlpha,
         )
     }
 }

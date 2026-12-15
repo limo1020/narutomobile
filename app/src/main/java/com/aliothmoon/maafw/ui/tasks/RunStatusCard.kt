@@ -15,7 +15,12 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -58,12 +63,12 @@ internal fun RunStatusCard(runner: RunnerState, onShowProblems: () -> Unit, prob
     }
     Surface(
         color = if (refined) colors.background else colors.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(if (refined) 0.dp else 14.dp),
         border = if (refined) null else BorderStroke(0.5.dp, colors.onSurface.copy(alpha = 0.08f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = if (refined) 0.dp else 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = if (refined) 0.dp else 14.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             if (busy) {
@@ -95,17 +100,30 @@ internal fun RunStatusCard(runner: RunnerState, onShowProblems: () -> Unit, prob
                         )
                     }
                 }
-                // 只在实际完成任务时变化，不为日志、等待过程制造持续动画。
-                LinearProgressIndicator(
-                    progress = {
-                        if (execution == null || execution.totalTaskCount <= 0) 0f
-                        else (execution.completedTaskCount.toFloat() / execution.totalTaskCount).coerceIn(0f, 1f)
-                    },
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = colors.primary,
-                    trackColor = colors.onSurface.copy(alpha = 0.08f),
-                    drawStopIndicator = {},
-                )
+                // Each segment is an actual queue item. Collapse very long queues to a single bar.
+                val total = execution?.totalTaskCount ?: 0
+                val results = execution?.taskResults.orEmpty()
+                val done = if (total > 0) (results.size.toFloat() / total).coerceIn(0f, 1f) else 0f
+                val track = colors.onSurface.copy(alpha = 0.12f)
+                Canvas(Modifier.fillMaxWidth().height(5.dp).semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(done, 0f..1f)
+                }) {
+                    if (total <= 0 || total > size.width / 6.dp.toPx()) {
+                        drawRect(track)
+                        drawRect(colors.primary, size = Size(size.width * done, size.height))
+                    } else {
+                        val gap = 2.dp.toPx()
+                        val step = (size.width + gap) / total
+                        repeat(total) { i ->
+                            val tone = when (results.getOrNull(i)?.success) {
+                                true -> colors.primary
+                                false -> colors.error
+                                null -> if (i == results.size) colors.primary.copy(alpha = 0.40f) else track
+                            }
+                            drawRect(tone, Offset(i * step, 0f), Size(step - gap, size.height))
+                        }
+                    }
+                }
             } else {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val stackAction = maxWidth < 345.dp * LocalDensity.current.fontScale

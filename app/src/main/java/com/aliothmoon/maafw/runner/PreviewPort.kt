@@ -54,7 +54,7 @@ interface PreviewPort {
     /** 变了就得换一块 Surface 再 [attachSurface]：手上这块交给过别的特权进程，不能再用 */
     val surfaceEpoch: StateFlow<Int>
 
-    fun attachSurface(surface: Surface)
+    fun attachSurface(surface: Surface, showMarkers: Boolean = true)
     fun detachSurface()
 
     /**
@@ -102,6 +102,7 @@ class RemotePreviewPort(
 
     private val touchCallback = object : ITouchEventCallback.Stub() {
         override fun onCallback(x: Int, y: Int, type: Int, contact: Int) {
+            if (!markersVisible || !touchPreviewEnabled.value) return
             val action = when (type) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> type
                 MotionEvent.ACTION_POINTER_DOWN -> MotionEvent.ACTION_DOWN
@@ -139,15 +140,20 @@ class RemotePreviewPort(
         }
     }
 
-    override fun attachSurface(surface: Surface) {
+    @Volatile private var markersVisible = false
+
+    override fun attachSurface(surface: Surface, showMarkers: Boolean) {
         synchronized(this) {
+            markersVisible = showMarkers
             if (current.getAndSet(surface) !== surface) handedTo = null
         }
         push(surface)
+        if (!showMarkers) clearMarkers()
     }
 
     override fun detachSurface() {
         synchronized(this) {
+            markersVisible = false
             current.set(null)
             handedTo = null
         }
@@ -195,7 +201,7 @@ class RemotePreviewPort(
     }
 
     private fun callbackFor(surface: Surface?): ITouchEventCallback? =
-        if (surface != null && touchPreviewEnabled.value) touchCallback else null
+        if (surface != null && markersVisible && touchPreviewEnabled.value) touchCallback else null
 
     private fun clearMarkers() {
         cleanupJob?.cancel()

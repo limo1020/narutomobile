@@ -1,7 +1,5 @@
 package com.aliothmoon.maafw.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -9,13 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -224,7 +220,7 @@ fun MaaRunLogTaskHeader(
                     }
                 }
             }
-            .then(if (expandable) Modifier.maaClickable(pressScale = false, onClick = onToggle) else Modifier)
+            .then(if (expandable) Modifier.maaClickable(onClick = onToggle) else Modifier)
             .padding(horizontal = MaaDesignTokens.Spacing.md, vertical = MaaDesignTokens.Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
@@ -272,12 +268,11 @@ fun MaaRunLogTaskHeader(
             )
         }
         if (expandable) {
-            val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(180), label = "logGroupChevron")
             Icon(
                 imageVector = MaaIcons.ChevronDown,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(MaaDesignTokens.IconSize.sm).rotate(rotation),
+                modifier = Modifier.size(MaaDesignTokens.IconSize.sm).rotate(if (expanded) 180f else 0f),
             )
         }
     }
@@ -287,9 +282,11 @@ fun MaaRunLogTaskHeader(
 private fun RunLogTaskStatusIcon(status: RunLogTaskStatus) {
     val modifier = Modifier.size(MaaDesignTokens.IconSize.sm)
     when (status) {
-        RunLogTaskStatus.Running -> CircularProgressIndicator(
+        RunLogTaskStatus.Running -> Icon(
+            imageVector = MaaIcons.Play,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = modifier,
-            strokeWidth = 2.dp,
         )
 
         RunLogTaskStatus.Succeeded -> Icon(

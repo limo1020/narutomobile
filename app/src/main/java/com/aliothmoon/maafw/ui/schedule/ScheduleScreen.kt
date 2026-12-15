@@ -1,7 +1,23 @@
 package com.aliothmoon.maafw.ui.schedule
 
+import androidx.compose.ui.unit.dp
+import com.aliothmoon.maafw.ui.components.MaaButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import com.aliothmoon.maafw.theme.NightInk
+import com.aliothmoon.maafw.theme.Sunlight
+import com.aliothmoon.maafw.schedule.ScheduleType
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,7 +32,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,8 +53,6 @@ import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.theme.MaaTone
-import com.aliothmoon.maafw.ui.components.MaaCardSurface
-import com.aliothmoon.maafw.ui.components.MaaEmptyState
 import com.aliothmoon.maafw.ui.components.MaaSwitch
 import com.aliothmoon.maafw.ui.components.MaaToneBadge
 import com.aliothmoon.maafw.ui.components.maaClickable
@@ -111,12 +124,6 @@ fun ScheduleScreen(
                         contentDescription = stringResource(R.string.schedule_log_title),
                     )
                 }
-                IconButton(onClick = { onEdit(null) }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.schedule_add),
-                    )
-                }
             },
             windowInsets = WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(
@@ -125,49 +132,52 @@ fun ScheduleScreen(
                 actionIconContentColor = MaterialTheme.colorScheme.primary,
             ),
         )
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(
-                start = MaaTheme.style.pagePadding,
-                end = MaaTheme.style.pagePadding,
-                bottom = MaaDesignTokens.Spacing.lg,
-            ),
-            verticalArrangement = Arrangement.spacedBy(MaaTheme.style.sectionSpacing),
-        ) {
-            // 有没有规则都进列表：五六项加厂商提示在矮屏 / 横屏上超出一屏，放列表外就被截掉
-            if (state.healthIssues.isNotEmpty()) {
-                item(key = "health") {
-                    ScheduleHealthCard(
-                        issues = state.healthIssues,
-                        backend = state.backend,
-                        onFix = onFixIssue,
-                    )
-                }
+        val empty = state.rows.isEmpty() && state.healthIssues.isEmpty()
+        if (empty) {
+            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                ScheduleEmptyState()
             }
-            if (state.rows.isEmpty()) {
-                item(key = "empty") {
-                    ScheduleEmptyState(
-                        // 独占时撑满视口才有多余高度可分，item 默认包裹内容，居中无从谈起；
-                        // 跟在健康卡后面再撑满会被挤出一屏，只留上下余白
-                        if (state.healthIssues.isEmpty()) {
-                            Modifier.fillParentMaxSize()
-                        } else {
-                            Modifier.padding(vertical = MaaDesignTokens.Spacing.xl)
-                        },
-                    )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(
+                    top = 14.dp,
+                    start = MaaTheme.style.pagePadding,
+                    end = MaaTheme.style.pagePadding,
+                    bottom = MaaDesignTokens.Spacing.lg,
+                ),
+                verticalArrangement = Arrangement.spacedBy(MaaTheme.style.sectionSpacing),
+            ) {
+                // 有没有规则都进列表：五六项加厂商提示在矮屏 / 横屏上超出一屏，放列表外就被截掉
+                if (state.healthIssues.isNotEmpty()) {
+                    item(key = "health") {
+                        ScheduleHealthCard(
+                            issues = state.healthIssues,
+                            backend = state.backend,
+                            onFix = onFixIssue,
+                        )
+                    }
                 }
-            } else {
-                items(state.rows, key = { it.strategy.id }) { row ->
-                    ScheduleRowCard(
-                        row = row,
-                        onClick = { onEdit(row.strategy.id) },
-                        onToggle = { onIntent(ScheduleIntent.SetEnabled(row.strategy.id, it)) },
-                    )
+                if (state.rows.isNotEmpty()) {
+                    items(state.rows, key = { it.strategy.id }) { row ->
+                        ScheduleRowCard(
+                            row = row,
+                            onClick = { onEdit(row.strategy.id) },
+                            onToggle = { onIntent(ScheduleIntent.SetEnabled(row.strategy.id, it)) },
+                        )
+                    }
                 }
             }
         }
+        MaaButton(
+            onClick = { onEdit(null) },
+            modifier = Modifier.padding(horizontal = MaaTheme.style.pagePadding, vertical = 10.dp)
+                .fillMaxWidth().height(50.dp),
+        ) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(20.dp))
+            Text(stringResource(R.string.schedule_add), Modifier.padding(start = 6.dp))
+        }
     }
-
 }
 
 @Composable
@@ -177,7 +187,9 @@ private fun ScheduleRowCard(
     onToggle: (Boolean) -> Unit,
 ) {
     val strategy = row.strategy
-    MaaCardSurface(
+    androidx.compose.material3.Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
             .maaClickable(shape = MaterialTheme.shapes.medium, onClick = onClick),
@@ -189,16 +201,24 @@ private fun ScheduleRowCard(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.xxs),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
+                val fixed = strategy.scheduleType == ScheduleType.FIXED_TIME && strategy.executionTimes.isNotEmpty()
+                val times = if (fixed) strategy.executionTimes.joinToString("   ") {
+                    it.format(TIME_ONLY)
+                } else strategy.asUiText().asString()
                 Text(
-                    text = strategy.name.ifBlank { stringResource(R.string.schedule_edit_name_placeholder) },
-                    style = MaterialTheme.typography.titleMedium,
+                    times, style = if (fixed) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+                    color = if (strategy.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = strategy.asUiText().asString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    strategy.name.ifBlank { stringResource(R.string.schedule_edit_name_placeholder) },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (fixed) Text(
+                    java.time.DayOfWeek.entries.filter { it in strategy.daysOfWeek }.joinToString(" ") { it.shortLabel() },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 NextTriggerLine(row)
             }
@@ -239,11 +259,19 @@ private fun NextTriggerLine(row: ScheduleRow) {
 }
 
 @Composable
-private fun ScheduleEmptyState(modifier: Modifier = Modifier) {
-    MaaEmptyState(
-        icon = Icons.Outlined.Schedule,
-        title = stringResource(R.string.schedule_empty),
-        hint = stringResource(R.string.schedule_empty_hint),
-        modifier = modifier,
-    )
+private fun ScheduleEmptyState() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 74.dp else 116.dp).clip(CircleShape).background(NightInk)) {
+            Image(painterResource(R.drawable.man_skyline), null,
+                Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
+            Icon(painterResource(R.drawable.man_clock), null,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).size(24.dp),
+                tint = Sunlight)
+        }
+        Spacer(Modifier.height(22.dp))
+        Text(stringResource(R.string.schedule_empty), style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.schedule_empty_hint), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

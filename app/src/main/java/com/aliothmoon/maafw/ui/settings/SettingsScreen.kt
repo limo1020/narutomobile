@@ -18,12 +18,9 @@ import com.aliothmoon.maafw.ui.settings.search.SettingSearchTarget
 import com.aliothmoon.maafw.ui.settings.search.sectionRevealToken
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,15 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,37 +43,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.core.net.toUri
 import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.domain.ThemeMode
 import com.aliothmoon.maafw.i18n.AppLocales
-import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.runner.ResolutionPresets
 import com.aliothmoon.maafw.constant.PreviewFrameRates
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.settings.SettingsIntent
 import com.aliothmoon.maafw.settings.SettingsUiState
-import com.aliothmoon.maafw.settings.UpdatePanelState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.theme.MaaTheme
-import com.aliothmoon.maafw.ui.components.MaaButton
 import com.aliothmoon.maafw.ui.components.MaaCard
+import com.aliothmoon.maafw.ui.components.LineIcon
+import com.aliothmoon.maafw.ui.components.SectionLabel
 import com.aliothmoon.maafw.ui.components.MaaFieldLabel
 import com.aliothmoon.maafw.ui.components.MaaInfoRow
 import com.aliothmoon.maafw.ui.components.MaaLabeledControlRow
@@ -95,12 +79,7 @@ import com.aliothmoon.maafw.ui.components.MaaNavigationRow
 import com.aliothmoon.maafw.ui.components.MaaSingleChoiceFlow
 import com.aliothmoon.maafw.ui.components.MaaSwitch
 import com.aliothmoon.maafw.ui.components.MaaSwitchRow
-import com.aliothmoon.maafw.ui.components.updateSourceLabel
-import com.aliothmoon.maafw.ui.options.OptionEditorList
 import com.aliothmoon.maafw.ui.pip.PipController
-import com.aliothmoon.maafw.update.UpdateChannel
-import com.aliothmoon.maafw.update.UpdateCheckResult
-import com.aliothmoon.maafw.update.UpdateSource
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
@@ -187,19 +166,51 @@ fun SettingsScreen(
                 },
                 verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
             ) {
-                UpdateCard(settingsState, onSettingsIntent)
+                SectionLabel(stringResource(R.string.settings_section_preferences))
+                SettingsGroup {
+                    PerformanceCard(state, settingsState, onIntent, onSettingsIntent)
+                    SettingsRule()
+                    RunDurationCard(settingsState, onSettingsIntent)
+                    SettingsRule()
+                    DisplayCard(state, settingsState, onIntent, onSettingsIntent, onOpenWallpaper)
+                    SettingsRule()
+                    NotificationCard(onOpenNotificationSettings)
+                }
                 TaskSettingsGroup(state, onIntent)
-                DisplayCard(state, settingsState, onIntent, onSettingsIntent, onOpenWallpaper)
-                RunDurationCard(settingsState, onSettingsIntent)
-                NotificationCard(onOpenNotificationSettings)
-                LogCard(state, onIntent, onOpenRunLogArchive, onOpenAppLog, onExportLogs)
-                BackupCard(onConfigBackup)
-                PiCard(onIntent)
-                OtherCard(state, settingsState, onIntent, onSettingsIntent)
-                AboutCard(state)
+                SectionLabel(stringResource(R.string.settings_section_manage))
+                SettingsGroup {
+                    LogCard(state, onIntent, onOpenRunLogArchive, onOpenAppLog, onExportLogs)
+                    SettingsRule()
+                    BackupCard(onConfigBackup)
+                    SettingsRule()
+                    PiCard(onIntent)
+                    SettingsRule()
+                    UpdateCard(settingsState, onSettingsIntent)
+                    SettingsRule()
+                    AboutCard(state)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun SettingsRule() {
+    androidx.compose.material3.HorizontalDivider(
+        modifier = Modifier.padding(start = MaaTheme.style.cardInnerPadding + MaaDesignTokens.IconSize.md + MaaDesignTokens.Spacing.md, end = MaaTheme.style.cardInnerPadding),
+        thickness = MaaDesignTokens.Separator.thickness,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
 }
 
 /** 主题、主题风格、页面缩放、背景、语言：都只改观感，合成一张卡（对齐 MaaMeow 的「显示设置」） */
@@ -213,7 +224,9 @@ private fun DisplayCard(
 ) {
     MaaCard(
         title = stringResource(R.string.settings_section_display),
+        leading = { LineIcon(R.drawable.man_palette) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.DISPLAY),
     ) {
         SettingSearchTarget(SettingAnchors.THEME) {
@@ -332,7 +345,9 @@ private fun ColumnScope.LanguageChoice(state: SessionUiState, onIntent: (Session
 private fun NotificationCard(onOpen: () -> Unit) {
     MaaCard(
         title = stringResource(R.string.settings_section_notification),
+        leading = { LineIcon(R.drawable.man_notify) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.NOTIFICATION),
     ) {
         SettingSearchTarget(SettingAnchors.NOTIFICATION_SETTINGS) {
@@ -360,7 +375,9 @@ private fun LogCard(
     var showEnableConfirm by remember { mutableStateOf(false) }
     MaaCard(
         title = stringResource(R.string.settings_section_log),
+        leading = { LineIcon(R.drawable.man_log) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.LOG),
     ) {
         SettingSearchTarget(SettingAnchors.RUN_LOG_ARCHIVE) {
@@ -445,7 +462,9 @@ OpaqueTheme {
 private fun BackupCard(onConfigBackup: (ConfigBackupAction) -> Unit) {
     MaaCard(
         title = stringResource(R.string.settings_section_backup),
+        leading = { LineIcon(R.drawable.man_backup) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.BACKUP),
     ) {
         SettingSearchTarget(SettingAnchors.EXPORT_CONFIG) {
@@ -483,7 +502,9 @@ private fun PiCard(onIntent: (SessionIntent) -> Unit) {
     var showConfirm by remember { mutableStateOf(false) }
     MaaCard(
         title = stringResource(R.string.settings_section_pi),
+        leading = { LineIcon(R.drawable.man_folder) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.PI),
     ) {
         SettingSearchTarget(SettingAnchors.REINSTALL_PI) {
@@ -525,7 +546,9 @@ private fun UpdateCard(
     val update = state.update
     MaaCard(
         title = stringResource(R.string.settings_section_update),
+        leading = { LineIcon(R.drawable.man_update) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.UPDATE),
     ) {
         // 下载过程中更新设置锁死，防止改到进行中那一轮的语义；VM 写入口有二次校验
@@ -562,7 +585,7 @@ private fun UpdateCard(
  * 两者运行中都禁用：切后端会断开当前特权进程，改分辨率要重建虚拟屏，跑一半时切会丢这一轮
  */
 @Composable
-private fun OtherCard(
+private fun PerformanceCard(
     state: SessionUiState,
     settingsState: SettingsUiState,
     onIntent: (SessionIntent) -> Unit,
@@ -571,9 +594,39 @@ private fun OtherCard(
     val locked = state.configurationLocked
     MaaCard(
         title = stringResource(R.string.settings_section_other),
+        leading = { LineIcon(R.drawable.man_speed) },
         collapsible = true,
+        initiallyExpanded = false,
+        summary = stringResource(R.string.preview_fps_target, state.effectiveFrameRate),
         revealToken = sectionRevealToken(SettingsSections.OTHER),
     ) {
+        SettingSearchTarget(SettingAnchors.PREVIEW_FRAME_RATE) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
+                MaaSwitchRow(
+                    label = stringResource(R.string.power_saving),
+                    checked = state.lowPowerMode,
+                    enabled = !locked,
+                    onCheckedChange = { onIntent(SessionIntent.SetLowPowerMode(it)) },
+                )
+                if (state.lowPowerMode) {
+                    Text(stringResource(R.string.power_saving_description),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                } else {
+                    MaaFieldLabel(stringResource(R.string.settings_preview_frame_rate))
+                    MaaSingleChoiceFlow(
+                        options = PreviewFrameRates.supported.map {
+                            it to stringResource(R.string.settings_preview_frame_rate_value, it)
+                        },
+                        selected = state.previewFrameRate,
+                        enabled = !locked,
+                        onSelect = { onIntent(SessionIntent.SetPreviewFrameRate(it)) },
+                    )
+                }
+                Text(stringResource(R.string.settings_preview_frame_rate_desc),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(MaaDesignTokens.Spacing.sm))
         SettingSearchTarget(SettingAnchors.BACKEND) {
             Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
                 MaaFieldLabel(stringResource(R.string.permission_backend))
@@ -610,25 +663,6 @@ private fun OtherCard(
                         state.resolutionPreset.resolution.height,
                         state.resolutionPreset.dpi,
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(MaaDesignTokens.Spacing.sm))
-        SettingSearchTarget(SettingAnchors.PREVIEW_FRAME_RATE) {
-            Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
-                MaaFieldLabel(stringResource(R.string.settings_preview_frame_rate))
-                MaaSingleChoiceFlow(
-                    options = PreviewFrameRates.supported.map {
-                        it to stringResource(R.string.settings_preview_frame_rate_value, it)
-                    },
-                    selected = state.previewFrameRate,
-                    enabled = !locked,
-                    onSelect = { onIntent(SessionIntent.SetPreviewFrameRate(it)) },
-                )
-                Text(
-                    text = stringResource(R.string.settings_preview_frame_rate_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -758,7 +792,10 @@ private fun AboutCard(state: SessionUiState) {
 
     MaaCard(
         title = stringResource(R.string.settings_about),
+        leading = { LineIcon(R.drawable.man_info) },
+        summary = BuildConfig.VERSION_NAME,
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.ABOUT),
     ) {
         SettingSearchTarget(SettingAnchors.ABOUT) {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -108,6 +107,7 @@ internal fun rememberMovablePreview(
         movableContentOf {
             MaaPreviewSurface(
                 resolution = currentResolution,
+                compact = LocalPreviewCompact.current || LocalIsInPip.current,
                 surfaceEpoch = currentSurfaceEpoch(),
                 onSurfaceCreated = { currentCreated() },
                 onSurfaceAvailable = { surface ->
@@ -234,12 +234,18 @@ internal fun WatchdogStatusBadge(
             .padding(horizontal = MaaDesignTokens.Spacing.sm, vertical = MaaDesignTokens.Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(MaaDesignTokens.IconSize.dotMd).clip(CircleShape).background(dotColor))
+        Box(Modifier.size(MaaDesignTokens.IconSize.dotMd).clip(CircleShape).background(
+            if (!compact) dotColor else when (state) {
+                WatchdogState.WATCHING -> com.aliothmoon.maafw.theme.Sunlight
+                WatchdogState.IDLE -> Color(0xFF9EABC4)
+                else -> Color(0xFFFFAC9B)
+            },
+        ))
         Spacer(Modifier.width(MaaDesignTokens.Spacing.xs))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (compact) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
+            color = Color.White,
         )
     }
 }

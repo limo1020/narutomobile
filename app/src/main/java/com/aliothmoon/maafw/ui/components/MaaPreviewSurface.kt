@@ -45,6 +45,7 @@ private const val MAX_PREVIEW_BUFFER_HEIGHT = 720
 @Composable
 fun MaaPreviewSurface(
     resolution: DisplayResolution,
+    compact: Boolean,
     /** 变了就丢掉这个 SurfaceView 重建一个：旧 Surface 还连着上一个特权进程，新进程接不上 */
     surfaceEpoch: Int,
     onSurfaceCreated: () -> Unit,
@@ -53,14 +54,11 @@ fun MaaPreviewSurface(
     modifier: Modifier = Modifier,
     overlay: @Composable () -> Unit = {},
 ) {
-    val previewBufferSize = if (resolution.height > MAX_PREVIEW_BUFFER_HEIGHT) {
-        DisplayResolution(
-            width = resolution.width * MAX_PREVIEW_BUFFER_HEIGHT / resolution.height,
-            height = MAX_PREVIEW_BUFFER_HEIGHT,
-        )
-    } else {
-        resolution
-    }
+    // Only scale the display sink. MAA, touch coordinates and the game still use full resolution.
+    val limit = if (compact) 360 else MAX_PREVIEW_BUFFER_HEIGHT
+    val previewBufferSize = if (resolution.height > limit) {
+        DisplayResolution(width = resolution.width * limit / resolution.height, height = limit)
+    } else resolution
     val currentBufferSize by rememberUpdatedState(previewBufferSize)
     val currentCreated by rememberUpdatedState(onSurfaceCreated)
     val currentAvailable by rememberUpdatedState(onSurfaceAvailable)
@@ -69,7 +67,7 @@ fun MaaPreviewSurface(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(resolution.aspectRatio)) {
-            key(surfaceEpoch) {
+            key(surfaceEpoch, previewBufferSize) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { context ->

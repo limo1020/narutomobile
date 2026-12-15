@@ -13,19 +13,21 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import com.aliothmoon.maafw.MainActivity
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.i18n.uiTextOf
+import com.aliothmoon.maafw.i18n.resolve
 import com.aliothmoon.maafw.service.SpecialUseFgsGate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private fun notification(service: Service, title: Int, action: String): Notification {
     val manager = service.getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel("assistant_support", service.getString(R.string.assistant_title), NotificationManager.IMPORTANCE_LOW))
+    manager.createNotificationChannel(NotificationChannel("assistant_support", uiTextOf(R.string.assistant_title).resolve(service), NotificationManager.IMPORTANCE_LOW))
     val content = PendingIntent.getActivity(service, 0, Intent(service, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val stop = PendingIntent.getService(service, title, Intent(service, service.javaClass).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     return NotificationCompat.Builder(service, "assistant_support")
         .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
         .setContentTitle(service.getString(title)).setContentIntent(content).setOngoing(true).setSilent(true)
-        .addAction(0, service.getString(R.string.assistant_stop), stop).build()
+        .addAction(0, uiTextOf(R.string.assistant_stop).resolve(service), stop).build()
 }
 
 class KeepAwakeService : Service() {
@@ -42,11 +44,11 @@ class KeepAwakeService : Service() {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                     PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = (12 * density).toInt(); y = (180 * density).toInt() }
                 val widget = TextView(this).apply {
-                    text = getString(R.string.assistant_awake_widget)
+                    text = uiTextOf(R.string.assistant_awake_widget).resolve(this@KeepAwakeService)
                     textSize = 12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(Color.WHITE)
                     setPadding((14*density).toInt(), (12*density).toInt(), (14*density).toInt(), (12*density).toInt())
-                    background = GradientDrawable().apply { setColor(0xEE245DE8.toInt()); cornerRadius = 18*density }
-                    contentDescription = getString(R.string.assistant_awake_widget)
+                    background = GradientDrawable().apply { setColor(0xF2172440.toInt()); cornerRadius = 10*density }
+                    contentDescription = text
                     setOnClickListener { stopSelf() }
                 }
                 var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false

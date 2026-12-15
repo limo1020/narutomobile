@@ -55,7 +55,7 @@ fun MaaChoiceChip(
     Surface(
         shape = shape,
         color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             Color.Transparent
         },
@@ -87,7 +87,7 @@ fun MaaChoiceChip(
                     fontWeight = FontWeight.Medium,
                 ),
                 color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },

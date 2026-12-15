@@ -18,4 +18,15 @@ class PreviewFrameRatesTest {
             assertEquals(value, PreviewFrameRates.parse(value.toString()))
         }
     }
+
+    @Test
+    fun powerSavingCapsAnyPreferenceAndRestoresTheExactSupportedValue() {
+        for (requested in -250..250) {
+            val saved = PreviewFrameRates.parse(requested.toString())
+            assertEquals(20, PreviewFrameRates.target(saved, true))
+            assertEquals(saved, PreviewFrameRates.target(saved, false))
+            assertEquals(saved, PreviewFrameRates.normalize(saved))
+            assertEquals(saved, PreviewFrameRates.parse(saved.toString()))
+        }
+    }
 }

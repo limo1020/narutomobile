@@ -97,9 +97,9 @@ class RunContext(
     val executionId: String = UUID.randomUUID().toString(),
 ) {
     /**
-     * 本轮被时长上限停下；结局与手动停同为 [ExecutionResult.Cancelled]，收尾靠它把两者分开
+     * 本轮因时长上限或系统温控停下；结局与手动停同为 [ExecutionResult.Cancelled]，收尾靠它把两者分开
      *
-     * 本类唯一一处运行期写入：到点停发生在 engage 之后，没法冻结在 Start 时刻
+     * 本类唯一一处运行期写入：保护停止发生在 engage 之后，没法冻结在 Start 时刻
      */
     val stoppedAtLimit = AtomicBoolean(false)
 }

@@ -77,6 +77,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                     screenSaverEnabled to AppSettings::screenSaverEnabled,
                     closeAppAfterTask to AppSettings::closeAppAfterTask,
                     touchPreviewEnabled to AppSettings::touchPreviewEnabled,
+                    lowPowerMode to AppSettings::lowPowerMode,
                     previewFrameRate to AppSettings::previewFrameRate,
                     logBackgroundOpacity to AppSettings::logBackgroundOpacity,
                     debugMode to AppSettings::debugMode,
@@ -153,6 +154,10 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
 
     private val _resolutionPreset = MutableStateFlow(ResolutionPresets.resolve(defaults.resolutionPreset))
     override val resolutionPreset: StateFlow<ResolutionPreset> = _resolutionPreset.asStateFlow()
+
+    private val _lowPowerMode = MutableStateFlow(defaults.lowPowerMode.toBoolean())
+    override val lowPowerMode: StateFlow<Boolean> = _lowPowerMode.asStateFlow()
+    val effectiveFrameRate: Int get() = PreviewFrameRates.target(previewFrameRate.value, lowPowerMode.value)
 
     private val _previewFrameRate = MutableStateFlow(PreviewFrameRates.parse(defaults.previewFrameRate))
     override val previewFrameRate: StateFlow<Int> = _previewFrameRate.asStateFlow()
@@ -231,6 +236,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _closeAppAfterTask.value = s.closeAppAfterTask.toBoolean()
                 _touchPreviewEnabled.value = s.touchPreviewEnabled.toBoolean()
                 _resolutionPreset.value = ResolutionPresets.resolve(s.resolutionPreset)
+                _lowPowerMode.value = s.lowPowerMode.toBooleanStrictOrNull() ?: true
                 _previewFrameRate.value = PreviewFrameRates.parse(s.previewFrameRate)
                 _logBackgroundOpacity.value = parsePercent(s.logBackgroundOpacity, 94)
                 _debugMode.value = s.debugMode.toBoolean()
@@ -297,6 +303,10 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
 
     override suspend fun setResolutionPreset(preset: ResolutionPreset): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[resolutionPreset] = preset.id }
+    }
+
+    override suspend fun setLowPowerMode(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[lowPowerMode] = enabled.toString() }
     }
 
     override suspend fun setPreviewFrameRate(framesPerSecond: Int): Unit = with(AppSettingsSchema) {

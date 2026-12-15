@@ -18,6 +18,10 @@ class RemotePreviewPortTest {
 
     private class SurfaceRecordingService : FakePrivilegedService() {
         val surfaces = mutableListOf<Surface?>()
+        var markers = false
+        override fun setTouchCallback(callback: com.aliothmoon.maafw.ITouchEventCallback?) {
+            markers = callback != null
+        }
 
         override fun setMonitorSurface(surface: Surface?) {
             surfaces += surface
@@ -96,5 +100,24 @@ class RemotePreviewPortTest {
         reconnect(servicePort, SurfaceRecordingService())
 
         assertEquals(0, port.surfaceEpoch.value)
+    }
+
+    @Test
+    fun onlyVisibleFullScreenWithThePreferenceEnabledReceivesTouchEvents() = runTest {
+        val service = SurfaceRecordingService()
+        val enabled = MutableStateFlow(false)
+        val port = RemotePreviewPort(backgroundScope, FakePrivilegedServicePort(service), enabled)
+        runCurrent()
+        val surface = mockk<Surface>()
+        for (visible in listOf(true, false, true)) {
+            port.attachSurface(surface, showMarkers = visible)
+            for (setting in listOf(false, true, false, true)) {
+                enabled.value = setting
+                runCurrent()
+                assertEquals(visible && setting, service.markers)
+            }
+            port.detachSurface()
+            assertEquals(false, service.markers)
+        }
     }
 }

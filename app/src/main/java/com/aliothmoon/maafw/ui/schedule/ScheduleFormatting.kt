@@ -18,7 +18,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private val DATE_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
-private val TIME_ONLY = DateTimeFormatter.ofPattern("HH:mm")
+internal val TIME_ONLY = DateTimeFormatter.ofPattern("HH:mm")
 
 /** 规则各段之间的间隔，比单个空格宽才分得开 */
 private const val SEGMENT_SEPARATOR = "  "

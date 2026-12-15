@@ -73,10 +73,8 @@ data class SessionUiState(
     /** 全局的跑完关目标应用；与 ScheduleStrategy 上的同名选项并存，本项优先 */
     val closeAppAfterTask: Boolean = false,
     val touchPreviewEnabled: Boolean = true,
-    /** null 表示还未读取，或系统当前不支持读取该游戏的音频权限。 */
-    val gameMuted: Boolean? = null,
-    val gameAudioChanging: Boolean = false,
     val resolutionPreset: ResolutionPreset = ResolutionPresets.default,
+    val lowPowerMode: Boolean = true,
     val previewFrameRate: Int = PreviewFrameRates.DEFAULT,
     val logBackgroundOpacity: Int = 94,
     val keepAwake: com.aliothmoon.maafw.automation.KeepAwakeUiState = com.aliothmoon.maafw.automation.KeepAwakeUiState(),
@@ -95,6 +93,8 @@ data class SessionUiState(
 ) {
     val remoteAccessGranted: Boolean
         get() = remoteAccess.isGranted(remoteAccess.configuredBackend)
+
+    val effectiveFrameRate: Int get() = PreviewFrameRates.target(previewFrameRate, lowPowerMode)
 
     val privilegedServiceConnected: Boolean
         get() = privilegedService == PrivilegedServiceState.Connected
@@ -183,7 +183,6 @@ enum class PreviewTouchAction { Down, Move, Up }
 enum class TaskSurface { InApp, Overlay }
 
 sealed interface SessionIntent {
-    data class SetGameMuted(val muted: Boolean) : SessionIntent
     data class SetKeepAwake(val enabled: Boolean) : SessionIntent
     data class CreateConfiguration(val name: String) : SessionIntent
 
@@ -303,6 +302,8 @@ sealed interface SessionIntent {
     /** 虚拟屏分辨率偏好：720P / 1080P */
     data class SetResolutionPreset(val preset: ResolutionPreset) : SessionIntent
 
+    data class SetLowPowerMode(val enabled: Boolean) : SessionIntent
+
     data class SetPreviewFrameRate(val framesPerSecond: Int) : SessionIntent
 
     data class SetLogBackgroundOpacity(val percent: Int) : SessionIntent
@@ -351,7 +352,7 @@ sealed interface SessionIntent {
      * 预览 Surface 的生死；Surface 归 UI 所有，VM 只转发句柄
      * 尺寸对不上虚拟屏时不要发：特权进程按 Surface 尺寸贴图，对不上就是拉伸的画面
      */
-    data class AttachPreviewSurface(val surface: Surface) : SessionIntent
+    data class AttachPreviewSurface(val surface: Surface, val showMarkers: Boolean = true) : SessionIntent
     data object DetachPreviewSurface : SessionIntent
 
     /**

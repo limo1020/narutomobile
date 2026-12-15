@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -46,7 +51,7 @@ fun MaaIconButton(
 }
 
 /**
- * 复选框：外观仍是 M3 Checkbox，点击交给外层 toggleable，按下反馈走 [MaaPressIndication]
+ * 任务选中标记。点击交给外层 toggleable，按下反馈走 [MaaPressIndication]
  *
  * 理由同 [MaaIconButton]：M3 Checkbox 可点击时内部写死原生 ripple()。
  * 触控区沿用 LocalMinimumInteractiveComponentSize，紧凑处照旧用 Dp.Unspecified 收起
@@ -86,7 +91,21 @@ fun MaaCheckbox(
                 modifier = Modifier.size(MaaDesignTokens.IconSize.checkboxMark),
             )
         } else {
-            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+            val colors = MaterialTheme.colorScheme
+            val opacity = if (enabled) 1f else 0.45f
+            Canvas(Modifier.size(22.dp)) {
+                if (checked) {
+                    drawCircle(colors.primary, alpha = opacity)
+                    val mid = Offset(size.width * .43f, size.height * .66f)
+                    val stroke = 1.85.dp.toPx()
+                    drawLine(colors.onPrimary, Offset(size.width * .26f, size.height * .49f),
+                        mid, stroke, StrokeCap.Round)
+                    drawLine(colors.onPrimary, mid, Offset(size.width * .75f, size.height * .34f),
+                        stroke, StrokeCap.Round)
+                } else {
+                    drawCircle(colors.outline, radius = 10.dp.toPx(), alpha = opacity, style = Stroke(1.5.dp.toPx()))
+                }
+            }
         }
     }
 }

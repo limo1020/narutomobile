@@ -297,65 +297,6 @@ class SessionViewModelTest {
     )
 
     @Test
-    fun `game audio reflects saved system state and survives a task run`() = runTest(mainDispatcher) {
-        val service = FakePrivilegedService().apply { currentGameAudioMuteState = 1 }
-        val (vm, _, _) = createVm(servicePort = FakePrivilegedServicePort(service))
-        advanceUntilIdle()
-        assertEquals(true, vm.uiState.value.gameMuted)
-        vm.onIntent(SessionIntent.Start())
-        advanceUntilIdle()
-        assertEquals(true, vm.uiState.value.gameMuted)
-        assertTrue(service.gameAudioChanges.isEmpty())
-        vm.onIntent(SessionIntent.SetGameMuted(false))
-        advanceUntilIdle()
-        assertEquals(false, vm.uiState.value.gameMuted)
-        assertEquals(listOf(false), service.gameAudioChanges)
-        assertFalse(vm.uiState.value.gameAudioChanging)
-    }
-
-    @Test
-    fun `failed audio change keeps the actual state and reports failure`() = runTest(mainDispatcher) {
-        val service = FakePrivilegedService().apply { gameAudioChangeResult = false }
-        val (vm, _, _) = createVm(servicePort = FakePrivilegedServicePort(service))
-        val effects = mutableListOf<SessionEffect>()
-        backgroundScope.launch(mainDispatcher) { vm.effects.collect { effects += it } }
-        advanceUntilIdle()
-        vm.onIntent(SessionIntent.SetGameMuted(true))
-        advanceUntilIdle()
-        assertEquals(false, vm.uiState.value.gameMuted)
-        assertFalse(vm.uiState.value.gameAudioChanging)
-        assertTrue(effects.any {
-            it is SessionEffect.ShowMessage && it.message.isResource(R.string.game_audio_change_failed)
-        })
-    }
-
-    @Test
-    fun `game audio state is cleared on disconnect and refreshed on reconnect`() = runTest(mainDispatcher) {
-        val service = FakePrivilegedService().apply { currentGameAudioMuteState = 1 }
-        val port = FakePrivilegedServicePort(service)
-        val (vm, _, _) = createVm(servicePort = port)
-        advanceUntilIdle()
-        assertEquals(true, vm.uiState.value.gameMuted)
-        port.service = null
-        port.emit(PrivilegedServiceState.Disconnected)
-        advanceUntilIdle()
-        assertNull(vm.uiState.value.gameMuted)
-        service.currentGameAudioMuteState = 0
-        port.service = service
-        port.emit(PrivilegedServiceState.Connected)
-        advanceUntilIdle()
-        assertEquals(false, vm.uiState.value.gameMuted)
-    }
-
-    @Test
-    fun `unavailable audio state never displays as muted`() = runTest(mainDispatcher) {
-        val service = FakePrivilegedService().apply { currentGameAudioMuteState = -1 }
-        val (vm, _, _) = createVm(servicePort = FakePrivilegedServicePort(service))
-        advanceUntilIdle()
-        assertNull(vm.uiState.value.gameMuted)
-    }
-
-    @Test
     fun `keep awake stays available independently of the task service`() = runTest(mainDispatcher) {
         val keepAwake = mockk<KeepAwakeManager>(relaxed = true)
         val state = MutableStateFlow(KeepAwakeUiState())

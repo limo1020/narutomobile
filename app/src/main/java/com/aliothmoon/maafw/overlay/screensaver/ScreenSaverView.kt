@@ -5,15 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -42,14 +33,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -67,7 +55,6 @@ import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -199,25 +186,8 @@ private fun SlideToUnlockBar(
     val maxOffset = (trackWidthPx - thumbDiameterPx - trackPaddingPx * 2).coerceAtLeast(0f)
 
     var dragOffset by remember { mutableFloatStateOf(0f) }
-    val releaseAnim = remember { Animatable(0f) }
-    var isAnimating by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    val displayOffset = if (isAnimating) releaseAnim.value else dragOffset
+    val displayOffset = dragOffset
     val progress = if (maxOffset > 0f) (displayOffset / maxOffset).coerceIn(0f, 1f) else 0f
-
-    val shimmerTransition = rememberInfiniteTransition(label = "shimmer")
-    val shimmerPos by shimmerTransition.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(SHIMMER_DURATION_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmerPos",
-    )
-    // 拖到越后面越不需要提示，扫光跟着淡出
-    val shimmerAlpha = (1f - progress) * 0.28f
 
     Box(
         modifier = modifier
@@ -225,53 +195,18 @@ private fun SlideToUnlockBar(
             .onSizeChanged { trackWidthPx = it.width.toFloat() }
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.13f))
-            .drawBehind {
-                val sweepWidth = size.width * 0.42f
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = shimmerAlpha),
-                            Color.Transparent,
-                        ),
-                        startX = shimmerPos * size.width - sweepWidth,
-                        endX = shimmerPos * size.width + sweepWidth,
-                    ),
-                )
-            }
             .draggable(
                 orientation = Orientation.Horizontal,
                 state = rememberDraggableState { delta ->
-                    if (!isAnimating && maxOffset > 0f) {
+                    if (maxOffset > 0f) {
                         dragOffset = (dragOffset + delta).coerceIn(0f, maxOffset)
                     }
                 },
                 onDragStopped = { velocity ->
-                    val unlocked = dragOffset >= maxOffset * UNLOCK_RATIO || velocity > UNLOCK_VELOCITY
-                    if (!isAnimating && maxOffset > 0f) {
-                        scope.launch {
-                            isAnimating = true
-                            releaseAnim.snapTo(dragOffset)
-                            if (unlocked) {
-                                releaseAnim.animateTo(maxOffset, tween(SNAP_DURATION_MS))
-                            }
-                            // 先复位再回调：onUnlock 会销毁这棵 Composition
-                            dragOffset = 0f
-                            if (unlocked) {
-                                releaseAnim.snapTo(0f)
-                            } else {
-                                releaseAnim.animateTo(
-                                    0f,
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                                )
-                            }
-                            isAnimating = false
-                            if (unlocked) onUnlock()
-                        }
-                    }
+                    val unlocked = maxOffset > 0f &&
+                        (dragOffset >= maxOffset * UNLOCK_RATIO || velocity > UNLOCK_VELOCITY)
+                    dragOffset = 0f
+                    if (unlocked) onUnlock()
                 },
             ),
     ) {
@@ -344,8 +279,6 @@ private fun Intent.toBatteryState(): BatteryState? {
 
 /** 时钟刷新与防烧屏漂移共用这一拍；再密就是白耗电 */
 private const val DRIFT_INTERVAL_MS = 30_000L
-private const val SHIMMER_DURATION_MS = 2_400
-private const val SNAP_DURATION_MS = 120
 
 /** 拖过七成、或快速轻扫都算解锁——只认前者会让快扫的用户以为条卡住了 */
 private const val UNLOCK_RATIO = 0.75f

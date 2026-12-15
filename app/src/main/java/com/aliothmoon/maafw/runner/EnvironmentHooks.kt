@@ -107,6 +107,7 @@ internal object HookOrder {
 
     /** 同为观察者，排在看门狗之后；收尾时先停 FPS 轮询，再看门狗 */
     const val GAME_FPS = 55
+    const val THERMAL = 56
 
     /** 只写一次日志，没有可撤的 */
     const val DISPLAY_HAZARD_NOTICE = 57
@@ -256,7 +257,7 @@ class CloseTargetAppHook(
         if (!settings.closeAppAfterTask.value && !perRule) return EngageResult.Skipped()
 
         return EngageResult.Engaged(Release { reason ->
-            // 投递被拒或用户手动停时把人家的应用关掉，太粗暴；时长上限到点停的不算用户接手，照关
+            // 投递被拒或用户手动停时把人家的应用关掉，太粗暴；时长或温控保护停止的不算用户接手，照关
             val ranToEnd = reason is RunEndReason.Ran &&
                 (reason.result !is ExecutionResult.Cancelled || ctx.stoppedAtLimit.get())
             if (ranToEnd) {

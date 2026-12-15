@@ -1,6 +1,8 @@
 package com.aliothmoon.maafw.di
 
 import android.app.KeyguardManager
+import android.os.PowerManager
+import com.aliothmoon.maafw.runner.ThermalGuard
 import com.aliothmoon.maafw.MaaDispatchers
 import com.aliothmoon.maafw.config.UserConfigurationStore
 import com.aliothmoon.maafw.config.passwordPlaintexts
@@ -65,7 +67,7 @@ val runnerModule = module {
             nativeLibraryDir = context.applicationInfo.nativeLibraryDir,
             runMode = get<AppSettingsManager>().runMode::value,
             resolutionPreset = get<AppSettingsManager>().resolutionPreset::value,
-            previewFrameRate = get<AppSettingsManager>().previewFrameRate::value,
+            previewFrameRate = get<AppSettingsManager>()::effectiveFrameRate,
             debugMode = get<AppSettingsManager>().debugMode::value,
             saveOnError = get<AppSettingsManager>().saveOnError::value,
             recoverAfterFailure = get<AppSettingsManager>().recoverAfterFailure::value,
@@ -130,7 +132,7 @@ val runnerModule = module {
             reader = RemoteGameFpsReader(get()),
             journal = get(),
             scope = get(named<AppCoroutineScope>()),
-            targetFrameRate = { get<AppSettingsManager>().previewFrameRate.value },
+            targetFrameRate = { get<AppSettingsManager>().effectiveFrameRate },
         )
     }
 
@@ -155,11 +157,15 @@ val runnerModule = module {
     single<DisplayHazardProbe> { SystemDisplayHazardProbe(androidContext(), get()) }
 
     single {
+        val thermal = ThermalGuard(
+            androidContext().getSystemService(PowerManager::class.java), get(), get(named<AppCoroutineScope>()),
+        )
         RunLauncher(
             projectRepository = get(),
             configurationStore = get(),
             runnerPort = get(),
             prechecks = listOf(
+                thermal,
                 PrivilegedAccessPrecheck(get(), get()),
                 ForegroundModePrecheck,
                 BackgroundModePrecheck(),
@@ -181,6 +187,7 @@ val runnerModule = module {
                 OverlayClearHook { get<OverlayController>().awaitPanelCleared() },
                 KeepAliveHook(get()),
                 GameFpsHook(get()),
+                thermal,
                 DisplayHazardNoticeHook(get(), get()),
                 WatchdogNoticeHook(
                     watchdogState = get<PermissionGateway>().watchdogState,

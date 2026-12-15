@@ -10,10 +10,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,14 +33,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Schedule
@@ -68,9 +62,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -95,8 +90,6 @@ import androidx.navigation.navArgument
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.Diagnostic
 import com.aliothmoon.maafw.domain.ThemeMode
-import com.aliothmoon.maafw.theme.MaaTheme
-import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.i18n.resolve
 import com.aliothmoon.maafw.overlay.OverlayController
@@ -160,13 +153,12 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 private enum class TopDestination(
     @param:StringRes val labelRes: Int,
-    val outlinedIcon: ImageVector,
-    val filledIcon: ImageVector,
+    @param:androidx.annotation.DrawableRes val icon: Int,
 ) {
-    Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
-    Tasks(R.string.nav_tasks, Icons.Outlined.Checklist, Icons.Filled.Checklist),
-    Schedule(R.string.nav_schedule, Icons.Outlined.Schedule, Icons.Filled.Schedule),
-    Settings(R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
+    Home(R.string.nav_home, R.drawable.man_home),
+    Tasks(R.string.nav_tasks, R.drawable.man_list),
+    Schedule(R.string.nav_schedule, R.drawable.man_clock),
+    Settings(R.string.nav_settings, R.drawable.man_sliders),
 }
 
 /** 二级页面：有自定义背景时自带一层同样的背景，随转场一起滑，盖住下面的主 tab */
@@ -177,7 +169,7 @@ private fun NavGraphBuilder.subPage(
 ) = composable(route = route, arguments = arguments) { entry -> WallpaperBackdrop { content(entry) } }
 
 /** M3 NavigationBar 固定 80dp 且 padding 不可调，底栏自建成这个高度 */
-private val BottomBarHeight = 56.dp
+private val BottomBarHeight = 62.dp
 
 /**
  * 二级页面盖在主 tab 之上时这层的输入处理
@@ -221,7 +213,6 @@ fun AppRoot(
     val previewMarkersState = viewModel.previewMarkers.collectAsStateWithLifecycle()
     val gameFpsState = viewModel.gameFps.collectAsStateWithLifecycle()
     val previewSurfaceEpochState = viewModel.previewSurfaceEpoch.collectAsStateWithLifecycle()
-    val runLogState = viewModel.runLog.collectAsStateWithLifecycle()
 
     // 语言重载唯一触发点：App/系统切语言都经 Activity 重建后到此
     val localeTag = LocalConfiguration.current.locales[0]?.toLanguageTag().orEmpty()
@@ -249,12 +240,12 @@ fun AppRoot(
             resolution = resolution,
             markers = { previewMarkersState.value },
             fps = { gameFpsState.value },
-            targetFrameRate = state.previewFrameRate,
+            targetFrameRate = state.effectiveFrameRate,
             surfaceEpoch = { previewSurfaceEpochState.value },
             // 不等 setFixedSize 那一轮：搬一次家要 50ms+ 才对上尺寸，期间遮罩会盖住刚回来的画面
             onSurfaceCreated = { previewSurfaceReady = true },
             onSurfaceAvailable = {
-                viewModel.onIntent(SessionIntent.AttachPreviewSurface(it))
+                viewModel.onIntent(SessionIntent.AttachPreviewSurface(it, showMarkers = previewFullscreen))
             },
             onSurfaceDestroyed = {
                 previewSurfaceReady = false
@@ -444,7 +435,9 @@ fun AppRoot(
                     val placeable = measurable.measure(
                         if (pinned) Constraints.fixed(fullWindow[0], fullWindow[1]) else constraints,
                     )
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        if (!pinned || previewContent == null) placeable.place(0, 0)
+                    }
                 },
         ) {
         // 主 tab 与二级页面共用一张背景；弹窗另开窗口，在这层之外，配色仍是不透明的
@@ -454,7 +447,7 @@ fun AppRoot(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 MainNavigationBar(pagerState.currentPage) { index ->
-                    scope.launch { pagerState.animateScrollToPage(index) }
+                    scope.launch { pagerState.scrollToPage(index) }
                 }
             },
         ) { padding ->
@@ -477,24 +470,30 @@ fun AppRoot(
                         onIntent = viewModel::onIntent,
                         update = settingsState.update,
                         onSettingsIntent = settingsViewModel::onIntent,
-                        onOpenTasks = { scope.launch { pagerState.animateScrollToPage(TopDestination.Tasks.ordinal) } },
+                        onOpenTasks = { scope.launch { pagerState.scrollToPage(TopDestination.Tasks.ordinal) } },
                         modifier = Modifier.fillMaxSize(),
                     )
-                    TopDestination.Tasks -> TasksScreen(
-                        state = state,
-                        previewSurfaceReady = previewSurfaceReady,
-                        // 全屏时这里让位，同一份 previewContent 搬到下面的全屏宿主
-                        previewContent = previewContent.takeUnless { previewFullscreen },
-                        // settledPage 只在滑动落定后翻页，手势中途弹回去仍是旧页——组合≠可见
-                        isActivePage = pagerState.settledPage == page,
-                        backEnabled = pagerState.settledPage == page && !onSubPage,
-                        pipOnHome = settingsState.pipOnHome,
-                        runLog = { runLogState.value },
-                        onEnterFullscreen = { previewFullscreen = true },
-                        onExportLogs = { exportSheetVisible = true },
-                        onIntent = viewModel::onIntent,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    TopDestination.Tasks -> {
+                        // Preserve the last snapshot without collecting or re-grouping covered logs.
+                        val visible = !isInPip && !onSubPage && !previewFullscreen && pagerState.settledPage == page
+                        val log = if (visible) viewModel.runLog.collectAsStateWithLifecycle() else null
+                        val frozen = remember(visible) { viewModel.runLog.value }
+                        TasksScreen(
+                            state = state,
+                            previewSurfaceReady = previewSurfaceReady,
+                            // 全屏时这里让位，同一份 previewContent 搬到下面的全屏宿主
+                            previewContent = previewContent.takeIf { !previewFullscreen && !onSubPage && pagerState.settledPage == page },
+                            // settledPage 只在滑动落定后翻页，手势中途弹回去仍是旧页——组合≠可见
+                            isActivePage = pagerState.settledPage == page,
+                            backEnabled = pagerState.settledPage == page && !onSubPage,
+                            pipOnHome = settingsState.pipOnHome,
+                            runLog = { log?.value ?: frozen },
+                            onEnterFullscreen = { previewFullscreen = true },
+                            onExportLogs = { exportSheetVisible = true },
+                            onIntent = viewModel::onIntent,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     TopDestination.Schedule -> ScheduleScreen(
                         state = scheduleState,
                         onIntent = scheduleViewModel::onIntent,
@@ -529,9 +528,9 @@ fun AppRoot(
                                 is SettingLocation.Page ->
                                     navController.navigate(location.route) { launchSingleTop = true }
                                 is SettingLocation.Home ->
-                                    scope.launch { pagerState.animateScrollToPage(TopDestination.Home.ordinal) }
+                                    scope.launch { pagerState.scrollToPage(TopDestination.Home.ordinal) }
                                 SettingLocation.TasksQuickOptions ->
-                                    scope.launch { pagerState.animateScrollToPage(TopDestination.Tasks.ordinal) }
+                                    scope.launch { pagerState.scrollToPage(TopDestination.Tasks.ordinal) }
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -553,11 +552,8 @@ fun AppRoot(
                 navController = navController,
                 startDestination = Routes.HOME,
                 modifier = Modifier.fillMaxSize(),
-                // 共享轴 X 前进转场，对齐 MaaMeow：推进右进左出、返回左进右出
-                enterTransition = { slideInHorizontally { it } + fadeIn() },
-                exitTransition = { slideOutHorizontally { -it } + fadeOut() },
-                popEnterTransition = { slideInHorizontally { -it } + fadeIn() },
-                popExitTransition = { slideOutHorizontally { it } + fadeOut() },
+                enterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None },
             ) {
                 // 主 tab 路由空占位：真实内容由上面的 HorizontalPager 渲染
                 composable(Routes.HOME) {}
@@ -738,14 +734,14 @@ internal fun MainNavigationBar(selectedPage: Int, onSelectPage: (Int) -> Unit) {
     Column {
         HorizontalDivider(
             thickness = MaaDesignTokens.Separator.thickness,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.colorScheme.outlineVariant,
         )
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .height(if (MaaTheme.themeStyle == ThemeStyle.REFINED) 64.dp else BottomBarHeight)
+                    .height(BottomBarHeight)
                     .selectableGroup(),
             ) {
                 TopDestination.entries.forEachIndexed { index, destination ->
@@ -759,6 +755,12 @@ internal fun MainNavigationBar(selectedPage: Int, onSelectPage: (Int) -> Unit) {
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .drawBehind {
+                                if (selected) drawRect(
+                                    com.aliothmoon.maafw.theme.Sunlight,
+                                    Offset(center.x - 13.dp.toPx(), 0f), Size(26.dp.toPx(), 3.dp.toPx()),
+                                )
+                            }
                             .selectable(
                                 selected = selected,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -771,25 +773,17 @@ internal fun MainNavigationBar(selectedPage: Int, onSelectPage: (Int) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    Color.Transparent,
-                                )
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (selected)
-                                    destination.filledIcon else destination.outlinedIcon,
-                                contentDescription = stringResource(destination.labelRes),
-                                tint = tint,
-                            )
-                        }
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(destination.icon),
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp),
+                        )
                         Spacer(Modifier.height(MaaDesignTokens.Spacing.xxs))
                         Text(
                             text = stringResource(destination.labelRes),
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                             color = tint,
                         )
                     }

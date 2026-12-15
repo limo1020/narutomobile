@@ -187,10 +187,4 @@ interface RemoteService {
      * 超级岛的云端鉴权断网即放行，运行通知选「超级岛」时在进度通知期间断开它
      */
     boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;
-
-    /** 火影忍者的系统音频权限状态，0=有声，1=静音，-1=无法读取。 */
-    int getGameAudioMuteState() = 86;
-
-    /** 只调整火影忍者 PLAY_AUDIO 权限，并核实实际状态。 */
-    boolean setGameAudioMuted(boolean muted) = 87;
 }

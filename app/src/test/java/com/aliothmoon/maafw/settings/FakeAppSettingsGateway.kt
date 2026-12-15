@@ -67,6 +67,8 @@ class FakeAppSettingsGateway : AppSettingsGateway {
         resolutionPreset.value = preset
     }
 
+    override val lowPowerMode = MutableStateFlow(true)
+    override suspend fun setLowPowerMode(enabled: Boolean) { lowPowerMode.value = enabled }
     override val previewFrameRate = MutableStateFlow(PreviewFrameRates.DEFAULT)
 
     override val logBackgroundOpacity = MutableStateFlow(94)

@@ -14,7 +14,7 @@ class RecordingPreviewPort : PreviewPort {
     var detachCount: Int = 0
         private set
 
-    override fun attachSurface(surface: Surface) {
+    override fun attachSurface(surface: Surface, showMarkers: Boolean) {
         attachCount++
     }
 

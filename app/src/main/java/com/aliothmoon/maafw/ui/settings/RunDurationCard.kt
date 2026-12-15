@@ -36,7 +36,9 @@ internal fun RunDurationCard(
 
     MaaCard(
         title = stringResource(R.string.settings_section_duration_limit),
+        leading = { com.aliothmoon.maafw.ui.components.LineIcon(R.drawable.man_timer) },
         collapsible = true,
+        initiallyExpanded = false,
         revealToken = sectionRevealToken(SettingsSections.DURATION),
     ) {
         SettingSearchTarget(SettingAnchors.DURATION_LIMIT) {

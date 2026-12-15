@@ -1,12 +1,5 @@
 package com.aliothmoon.maafw.ui.tasks
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -49,21 +42,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.R
-import com.aliothmoon.maafw.i18n.asString
-import com.aliothmoon.maafw.runner.RunLogEntry
 import com.aliothmoon.maafw.runner.RunLogKind
 import com.aliothmoon.maafw.runner.RunLogSnapshot
 import com.aliothmoon.maafw.runner.elapsedText
@@ -72,14 +59,10 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.theme.ThemeStyle
 import com.aliothmoon.maafw.ui.components.MaaChoiceChip
-import com.aliothmoon.maafw.ui.components.MaaMarkdown
 import com.aliothmoon.maafw.ui.components.MaaRunLogTaskHeader
-import com.aliothmoon.maafw.ui.components.ansiAnnotated
 import com.aliothmoon.maafw.ui.components.maaClickable
-import com.aliothmoon.maafw.ui.components.rememberAnsiColorResolver
 import com.aliothmoon.maafw.ui.components.rememberRunLogCardStyle
 import com.aliothmoon.maafw.ui.components.rememberRunLogLevelPrefixes
-import com.aliothmoon.maafw.ui.components.runLogColor
 import com.aliothmoon.maafw.ui.components.runLogLineFrame
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -88,9 +71,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 
 /**
  * 运行日志，就地占掉任务列表那块，不再是盖住整屏的 sheet
@@ -133,9 +113,9 @@ internal fun RunLogPanel(
 
     Column(
         modifier = modifier.fillMaxSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = backgroundOpacity.coerceIn(0, 100) / 100f))
-            .padding(horizontal = if (MaaTheme.themeStyle == ThemeStyle.REFINED) 12.dp else 8.dp, vertical = 4.dp),
+            .padding(horizontal = if (MaaTheme.themeStyle == ThemeStyle.REFINED) 10.dp else 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.xs),
     ) {
         Row(
@@ -280,18 +260,9 @@ internal fun RunLogPanel(
     }
 }
 
-/**
- * 单拎出来：写在 Box 里时外层 Column 的 ColumnScope.AnimatedVisibility 会被隐式选中，
- * 那是给 Column 子项用的，在 Box 里调不了
- */
 @Composable
 private fun ScrollToBottomButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + scaleIn(),
-        exit = fadeOut() + scaleOut(),
-        modifier = modifier,
-    ) {
+    if (visible) Box(modifier) {
         SmallFloatingActionButton(
             onClick = onClick,
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -305,7 +276,7 @@ private fun ScrollToBottomButton(visible: Boolean, onClick: () -> Unit, modifier
     }
 }
 
-/** 同一块底板平移，保持筛选器的连续感；不为新日志播放入场动画。 */
+/** 仅跟随用户切换筛选器，不为新日志播放入场动画。 */
 @Composable
 private fun RunLogFilters(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     val refined = MaaTheme.themeStyle == ThemeStyle.REFINED
@@ -314,9 +285,8 @@ private fun RunLogFilters(labels: List<String>, selected: Int, onSelect: (Int) -
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (refined) 0f else 0.045f)),
     ) {
         val cellWidth = maxWidth / labels.size
-        val offset = animateDpAsState(cellWidth * selected, tween(200), label = "logFilter")
         Box(
-            Modifier.align(Alignment.BottomStart).offset(x = offset.value).width(cellWidth)
+            Modifier.align(Alignment.BottomStart).offset(x = cellWidth * selected).width(cellWidth)
                 .then(if (refined) Modifier.height(2.dp).padding(horizontal = 8.dp) else Modifier.fillMaxHeight().padding(3.dp))
                 .clip(RoundedCornerShape(7.dp))
                 .background(if (refined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer),
@@ -326,7 +296,7 @@ private fun RunLogFilters(labels: List<String>, selected: Int, onSelect: (Int) -
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .semantics { this.selected = index == selected; role = Role.Tab }
-                        .maaClickable(pressScale = false, shape = RoundedCornerShape(10.dp), onClick = { onSelect(index) })
+                        .maaClickable(shape = RoundedCornerShape(10.dp), onClick = { onSelect(index) })
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {

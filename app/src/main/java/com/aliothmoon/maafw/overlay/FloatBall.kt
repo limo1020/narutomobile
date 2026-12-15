@@ -1,12 +1,5 @@
 package com.aliothmoon.maafw.overlay
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,7 +32,6 @@ import com.aliothmoon.maafw.theme.MaaTheme
  * 前台模式的常驻悬浮球
  *
  * 尺寸压到 32dp：它盖在目标应用画面上，再大就开始妨碍识别区域了
- * 运行中做呼吸动画——静止的小圆点在满屏画面里根本注意不到
  */
 @Composable
 fun FloatBall(
@@ -54,13 +46,7 @@ fun FloatBall(
         is RunnerPhase.Unavailable -> MaterialTheme.colorScheme.error
         RunnerPhase.Idle -> MaterialTheme.colorScheme.primary
     }
-    val color by animateColorAsState(target.copy(alpha = 0.85f), tween(300))
-
-    val breathing by rememberInfiniteTransition().animateFloat(
-        initialValue = 1f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
-    )
+    val color = target.copy(alpha = 0.92f)
 
     val description = stringResource(
         when (phase) {
@@ -78,7 +64,6 @@ fun FloatBall(
             .size(BALL_SIZE)
             .clip(CircleShape)
             .border(MaaDesignTokens.Separator.thickness, Color.White.copy(alpha = 0.15f), CircleShape)
-            .then(if (phase == RunnerPhase.Running) Modifier.alpha(breathing) else Modifier)
             .semantics { contentDescription = description },
         shape = CircleShape,
         color = color,

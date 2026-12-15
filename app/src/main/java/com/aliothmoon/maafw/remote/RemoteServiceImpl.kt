@@ -16,7 +16,6 @@ import com.aliothmoon.maafw.maa.MaaFrameworkLoader
 import com.aliothmoon.maafw.remote.internal.ActivityUtils
 import com.aliothmoon.maafw.remote.internal.AppWatchdog
 import com.aliothmoon.maafw.remote.internal.GameFpsMonitor
-import com.aliothmoon.maafw.remote.internal.GameAudioController
 import com.aliothmoon.maafw.remote.internal.GestureRecorder
 import com.aliothmoon.maafw.remote.internal.PermissionGrantHelper
 import com.aliothmoon.maafw.service.AccessibilityHelperService
@@ -389,10 +388,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     override fun getGameFps(): Float = GameFpsMonitor.currentFps()
-
-    override fun getGameAudioMuteState(): Int = GameAudioController.muteState()
-
-    override fun setGameAudioMuted(muted: Boolean): Boolean = GameAudioController.setMuted(muted)
 
     override fun maaVersion(): String? = MaaFrameworkLoader.library?.MaaVersion()
 

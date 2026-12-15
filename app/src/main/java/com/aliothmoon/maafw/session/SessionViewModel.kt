@@ -99,6 +99,7 @@ private data class SettingsSnapshot(
     val screenSaverEnabled: Boolean,
     val resolutionPreset: ResolutionPreset,
     val debugMode: Boolean,
+    val lowPowerMode: Boolean = true,
     val previewFrameRate: Int = PreviewFrameRates.DEFAULT,
     val logBackgroundOpacity: Int = 94,
     val saveOnError: Boolean = true,
@@ -173,6 +174,8 @@ class SessionViewModel(
         snapshot.copy(recoverAfterFailure = enabled)
     }.combine(appSettings.taskTimeoutMinutes) { snapshot, minutes ->
         snapshot.copy(taskTimeoutMinutes = minutes)
+    }.combine(appSettings.lowPowerMode) { snapshot, enabled ->
+        snapshot.copy(lowPowerMode = enabled)
     }.combine(appSettings.previewFrameRate) { snapshot, rate ->
         snapshot.copy(previewFrameRate = rate)
     }.combine(appSettings.logBackgroundOpacity) { snapshot, opacity ->
@@ -196,8 +199,6 @@ class SessionViewModel(
 
     /** 失效的 resource 选择写回 null 后 Resolver 不再报，这条提示只留在本进程里，重开即丢 */
     private val staleResourceNotice = MutableStateFlow<Diagnostic?>(null)
-    private val gameMuted = MutableStateFlow<Boolean?>(null)
-    private val gameAudioChanging = MutableStateFlow(false)
 
     val uiState: StateFlow<SessionUiState> = combine(
         projectRepository.state,
@@ -222,8 +223,6 @@ class SessionViewModel(
         .combine(keepAwake?.state ?: MutableStateFlow(com.aliothmoon.maafw.automation.KeepAwakeUiState())) { base, awake ->
             base.copy(keepAwake = awake)
         }
-        .combine(gameMuted) { base, muted -> base.copy(gameMuted = muted) }
-        .combine(gameAudioChanging) { base, changing -> base.copy(gameAudioChanging = changing) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -264,15 +263,6 @@ class SessionViewModel(
     private val intents = Channel<SessionIntent>(Channel.UNLIMITED)
 
     init {
-        viewModelScope.launch {
-            servicePort.serviceState.collectLatest { state ->
-                gameMuted.value = null
-                if (state == PrivilegedServiceState.Connected) {
-                    val actual = servicePort.callWithTimeout(3.seconds) { it.getGameAudioMuteState() }
-                    gameMuted.value = actual.toGameMuted()
-                }
-            }
-        }
         // 解包在前、加载在后；解包没成不要 reload，半包会被当成已解包
         viewModelScope.launch {
             if (piInstall.ensureInstalled()) projectRepository.ensureLoaded()
@@ -391,6 +381,7 @@ class SessionViewModel(
             touchPreviewEnabled = settings.quick.touchPreviewEnabled,
             telemetryEnabled = settings.quick.telemetryEnabled,
             resolutionPreset = settings.resolutionPreset,
+            lowPowerMode = settings.lowPowerMode,
             previewFrameRate = settings.previewFrameRate,
             logBackgroundOpacity = settings.logBackgroundOpacity,
             remoteAccess = privileged.access,
@@ -599,7 +590,6 @@ class SessionViewModel(
                 appSettings.setSaveOnError(intent.enabled)
 
             is SessionIntent.SetKeepAwake -> keepAwake?.setEnabled(intent.enabled)
-            is SessionIntent.SetGameMuted -> setGameMuted(intent.muted)
 
             is SessionIntent.SetThemeStyle ->
                 appSettings.setThemeStyle(intent.style)
@@ -620,6 +610,10 @@ class SessionViewModel(
 
             is SessionIntent.SetResolutionPreset -> guarded {
                 appSettings.setResolutionPreset(intent.preset)
+            }
+
+            is SessionIntent.SetLowPowerMode -> guarded {
+                appSettings.setLowPowerMode(intent.enabled)
             }
 
             is SessionIntent.SetPreviewFrameRate -> guarded {
@@ -675,7 +669,7 @@ class SessionViewModel(
             SessionIntent.Stop -> stop()
 
             // 不走 guarded：预览与配置写入无关，运行中反而更需要它
-            is SessionIntent.AttachPreviewSurface -> previewPort.attachSurface(intent.surface)
+            is SessionIntent.AttachPreviewSurface -> previewPort.attachSurface(intent.surface, intent.showMarkers)
             SessionIntent.DetachPreviewSurface -> previewPort.detachSurface()
 
             is SessionIntent.PreviewTouch -> when (intent.action) {
@@ -693,32 +687,6 @@ class SessionViewModel(
 
             SessionIntent.ClearRunLog -> recorder.clear()
         }
-    }
-
-    private fun setGameMuted(muted: Boolean) {
-        if (gameAudioChanging.value) return
-        viewModelScope.launch {
-            gameAudioChanging.value = true
-            try {
-                val result = servicePort.callWithTimeout(6.seconds) { service ->
-                    service.setGameAudioMuted(muted) to service.getGameAudioMuteState()
-                }
-                gameMuted.value = if (servicePort.serviceState.value == PrivilegedServiceState.Connected) {
-                    result?.second.toGameMuted()
-                } else null
-                if (result?.first != true || gameMuted.value != muted) {
-                    emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.game_audio_change_failed)))
-                }
-            } finally {
-                gameAudioChanging.value = false
-            }
-        }
-    }
-
-    private fun Int?.toGameMuted(): Boolean? = when (this) {
-        0 -> false
-        1 -> true
-        else -> null
     }
 
     private suspend fun captureVirtualDisplay() {

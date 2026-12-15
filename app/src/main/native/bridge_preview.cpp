@@ -16,7 +16,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
-#include <queue>
+#include <utility>
 #include <thread>
 
 static PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC eglGetNativeClientBufferANDROID = nullptr;
@@ -59,8 +59,9 @@ static std::mutex g_previewMutex;
 static std::atomic<bool> g_hasPreview{false};
 
 static EGLState g_eglState;
+static bool g_smallSurface = false; // render thread only
 static std::thread g_renderThread;
-static std::queue<AImage *> g_renderQueue;
+static CapturedImage g_pendingImage;
 static std::mutex g_renderMutex;
 static std::condition_variable g_renderCv;
 static std::atomic<bool> g_renderThreadRunning{false};
@@ -72,6 +73,7 @@ static std::atomic<int64_t> g_previewFrameIntervalNanos{1000000000LL / 30};
 
 void SetPreviewFrameRate(int framesPerSecond) {
     switch (framesPerSecond) {
+        case 20:
         case 30:
         case 60:
         case 90:
@@ -90,13 +92,6 @@ static GLuint LoadShader(GLenum type, const char *source) {
     glShaderSource(shader, 1, &source, nullptr);
     glCompileShader(shader);
     return shader;
-}
-
-static void DrainPreviewQueueLocked() {
-    while (!g_renderQueue.empty()) {
-        AImage_delete(g_renderQueue.front());
-        g_renderQueue.pop();
-    }
 }
 
 /** display 是进程级单例，eglTerminate 会把它整个作废，下一次 eglInitialize 得把驱动重新拉起来 */
@@ -222,6 +217,7 @@ static bool AttachWindow(ANativeWindow *window) {
     EGLint height = 0;
     eglQuerySurface(g_eglState.display, surface, EGL_WIDTH, &width);
     eglQuerySurface(g_eglState.display, surface, EGL_HEIGHT, &height);
+    g_smallSurface = height <= 360;
     glViewport(0, 0, width, height);
 
     eglMakeCurrent(g_eglState.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -320,7 +316,7 @@ static void RenderLoop() {
     auto nextFrameAt = Clock::now();
 
     while (g_renderThreadRunning.load(std::memory_order_acquire)) {
-        AImage *image = nullptr;
+        CapturedImage image;
         ANativeWindow *nextWindow = nullptr;
         bool detach = false;
         bool blank = false;
@@ -328,12 +324,12 @@ static void RenderLoop() {
             std::unique_lock<std::mutex> lock(g_renderMutex);
             g_renderCv.wait(lock, [] {
                 return !g_renderThreadRunning.load(std::memory_order_acquire) ||
-                       !g_renderQueue.empty() || g_pendingWindow != nullptr || g_pendingDetach ||
+                       g_pendingImage || g_pendingWindow != nullptr || g_pendingDetach ||
                        g_pendingBlank;
             });
 
             // Limit EGL work while keeping the newest image, including the last frame of a static screen.
-            if (!g_renderQueue.empty() && Clock::now() < nextFrameAt) {
+            if (g_pendingImage && Clock::now() < nextFrameAt) {
                 g_renderCv.wait_until(lock, nextFrameAt, [] {
                     return !g_renderThreadRunning.load(std::memory_order_acquire) ||
                            g_pendingWindow != nullptr || g_pendingDetach || g_pendingBlank;
@@ -351,9 +347,8 @@ static void RenderLoop() {
             blank = g_pendingBlank;
             g_pendingBlank = false;
 
-            if (!g_renderQueue.empty() && Clock::now() >= nextFrameAt) {
-                image = g_renderQueue.front();
-                g_renderQueue.pop();
+            if (g_pendingImage && Clock::now() >= nextFrameAt) {
+                image = std::move(g_pendingImage);
             }
         }
 
@@ -378,13 +373,14 @@ static void RenderLoop() {
             RenderBlank();
         }
         if (image) {
+            const auto interval = g_previewFrameIntervalNanos.load(std::memory_order_acquire);
+            // Thumbnail and PiP never need a full-speed EGL swap loop.
             nextFrameAt = Clock::now() + std::chrono::nanoseconds(
-                    g_previewFrameIntervalNanos.load(std::memory_order_acquire));
+                    g_smallSurface ? 1000000000LL / 12 : interval);
             AHardwareBuffer *hb = nullptr;
-            if (AImage_getHardwareBuffer(image, &hb) == AMEDIA_OK && hb) {
+            if (AImage_getHardwareBuffer(image.get(), &hb) == AMEDIA_OK && hb) {
                 RenderPreview(hb);
             }
-            AImage_delete(image);
         }
     }
 
@@ -424,12 +420,14 @@ void SetPreviewSurface(JNIEnv *env, jobject jSurface) {
 
     {
         std::lock_guard<std::mutex> queueLock(g_renderMutex);
-        DrainPreviewQueueLocked();
+        g_pendingImage.reset();
         if (g_pendingWindow) {
             ANativeWindow_release(g_pendingWindow);
         }
         g_pendingWindow = window;
         g_pendingDetach = true;
+        // A static game may never redraw after switching tabs or leaving PiP.
+        if (window) g_pendingImage = LatestImage();
     }
 
     if (window && !g_renderThreadRunning.load(std::memory_order_acquire)) {
@@ -454,7 +452,7 @@ void ShutdownPreview(JNIEnv *env) {
     {
         // 停止标志在锁里改：渲染线程在同一把锁下判条件，锁外改会卡进它「判完还没睡下」的缝里丢通知
         std::lock_guard<std::mutex> queueLock(g_renderMutex);
-        DrainPreviewQueueLocked();
+        g_pendingImage.reset();
         if (g_pendingWindow) {
             ANativeWindow_release(g_pendingWindow);
             g_pendingWindow = nullptr;
@@ -474,37 +472,17 @@ bool IsPreviewEnabled() {
     return g_hasPreview.load(std::memory_order_acquire);
 }
 
-bool DispatchPreview(AImage *image) {
-    if (!image || !g_hasPreview.load(std::memory_order_acquire)) {
-        return false;
-    }
-
-    AImage *imageToDelete = nullptr;
-    bool wakeRenderer;
-    {
-        std::lock_guard<std::mutex> lock(g_renderMutex);
-        if (!g_hasPreview.load(std::memory_order_acquire)) {
-            return false;
-        }
-        wakeRenderer = g_renderQueue.empty();
-        if (!wakeRenderer) {
-            imageToDelete = g_renderQueue.front();
-            g_renderQueue.pop();
-        }
-        g_renderQueue.push(image);
-    }
-    if (imageToDelete) {
-        AImage_delete(imageToDelete);
-    }
-    if (wakeRenderer) {
-        g_renderCv.notify_one();
-    }
-    return true;
+void DispatchPreview() {
+    std::lock_guard<std::mutex> lock(g_renderMutex);
+    if (!g_hasPreview.load(std::memory_order_acquire)) return;
+    const bool wake = !g_pendingImage;
+    g_pendingImage = LatestImage();
+    if (wake && g_pendingImage) g_renderCv.notify_one();
 }
 
 void DrainPreviewQueue() {
     std::lock_guard<std::mutex> lock(g_renderMutex);
-    DrainPreviewQueueLocked();
+    g_pendingImage.reset();
 }
 
 void BlankPreview(int64_t expectedFrameCount) {
@@ -519,7 +497,7 @@ void BlankPreview(int64_t expectedFrameCount) {
             return;
         }
         // 还排着的图画的是同一份残影，留着会在黑屏之后又画回来
-        DrainPreviewQueueLocked();
+        g_pendingImage.reset();
         g_pendingBlank = true;
     }
     g_renderCv.notify_one();

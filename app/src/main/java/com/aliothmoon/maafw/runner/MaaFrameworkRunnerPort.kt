@@ -372,21 +372,32 @@ class MaaFrameworkRunnerPort(
     }
 
     override suspend fun stop(): RunnerCommandResult {
-        val phase = _state.value.phase
-        if (!phase.isBusy) {
-            // 幂等：没在跑也算受理，UI 不必先查状态
-            return RunnerCommandResult.Accepted
+        // Capture the execution before dispatching to IO. A delayed request must not stop a later run.
+        val before = _state.value
+        val id = before.activeExecution?.executionId ?: return RunnerCommandResult.Accepted
+        if (!before.phase.isBusy || before.phase == RunnerPhase.Stopping) return RunnerCommandResult.Accepted
+        val claimed = _state.updateAndGet { state ->
+            if (state.phase.isBusy && state.activeExecution?.executionId == id) {
+                state.copy(phase = RunnerPhase.Stopping)
+            } else state
         }
-        _state.update { it.copy(phase = RunnerPhase.Stopping) }
+        if (claimed.activeExecution?.executionId != id) return RunnerCommandResult.Accepted
         return withContext(MaaDispatchers.IO) {
-            runCatching { servicePort.serviceOrNull()?.stopRun() }
-                .fold(
-                    onSuccess = { RunnerCommandResult.Accepted },
-                    onFailure = {
-                        Timber.w(it, "Failed to stop run")
-                        RunnerCommandResult.Rejected(if (it.message.isNullOrBlank()) uiTextOf(R.string.msg_reject_stop_failed) else uiTextFromFramework(it.message))
-                    },
-                )
+            if (!shouldRetryStop(id)) return@withContext RunnerCommandResult.Accepted
+            val result = runCatching { servicePort.serviceOrNull()?.stopRun() == true }
+            // A new service may not be attached yet during preparation. prepareAndStart retries.
+            if (result.getOrDefault(false) || before.phase == RunnerPhase.Preparing) {
+                return@withContext RunnerCommandResult.Accepted
+            }
+            // A failed IPC must not leave the stop button permanently disabled.
+            val restored = _state.updateAndGet { state ->
+                if (state.activeExecution?.executionId == id && state.phase == RunnerPhase.Stopping) {
+                    state.copy(phase = before.phase)
+                } else state
+            }
+            if (restored.activeExecution?.executionId != id) return@withContext RunnerCommandResult.Accepted
+            result.exceptionOrNull()?.let { Timber.w(it, "Failed to stop run") }
+            RunnerCommandResult.Rejected(uiTextOf(R.string.msg_reject_stop_failed))
         }
     }
 
