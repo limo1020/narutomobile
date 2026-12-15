@@ -44,21 +44,33 @@
         },
         "点赞翻页上限": {
             "type": "input",
-            "description": "每个帖子最多翻多少次评论，达到上限后换帖继续。找到4个可点赞评论后提前结束，默认6次。",
+            "label": "点赞查找上限",
+            "description": "翻页和换帖默认各6次，达到翻页上限后换帖，保留已确认的点赞进度。填写“无限”或0可取消对应的次数限制。确认4个点赞后结束，仍受设置中的单项任务超时保护。",
             "inputs": [
                 {
                     "name": "翻页次数",
                     "label": "每帖最多翻页次数",
-                    "description": "填写1到30，只有开启情报社点赞时生效",
+                    "description": "填写正整数或“无限”，0也表示无限，仅在开启情报社点赞时生效",
                     "default": "6",
-                    "pipeline_type": "int",
-                    "verify": "^(?:[1-9]|[12][0-9]|30)$"
+                    "pipeline_type": "string",
+                    "verify": "^(?:[0-9]+|无限)$",
+                    "pattern_msg": "请输入正整数或“无限”，0也表示无限"
+                },
+                {
+                    "name": "换帖次数",
+                    "label": "最多换帖次数",
+                    "description": "填写正整数或“无限”，0也表示无限，仅在开启情报社点赞时生效",
+                    "default": "6",
+                    "pipeline_type": "string",
+                    "verify": "^(?:[0-9]+|无限)$",
+                    "pattern_msg": "请输入正整数或“无限”，0也表示无限"
                 }
             ],
             "pipeline_override": {
                 "club_like_mission": {
                     "custom_action_param": {
-                        "max_page_swipes": "{翻页次数}"
+                        "max_page_swipes": "{翻页次数}",
+                        "max_topic_switches": "{换帖次数}"
                     }
                 }
             }
