@@ -305,9 +305,7 @@ def test_failed_topic_switch_exits_unlimited_search(club_action, monkeypatch):
 def test_invalid_limits_fall_back_independently(club_action, monkeypatch, bad_value, invalid_key):
     session = ClubSession(club_action, monkeypatch, available_topic=99)
     params = {"max_page_swipes": 2, "max_topic_switches": 3, invalid_key: bad_value}
-    result = club_action.CompleteClubLikes().run(
-        session, SimpleNamespace(custom_action_param=json.dumps(params))
-    )
+    result = club_action.CompleteClubLikes().run(session, SimpleNamespace(custom_action_param=json.dumps(params)))
     assert not result.success
     expected_topics = 6 if invalid_key == "max_topic_switches" else 3
     expected_pages = 6 if invalid_key == "max_page_swipes" else 2

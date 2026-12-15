@@ -217,14 +217,14 @@
             "Naruto_club/surf_post.png"
         ],
         "threshold": 0.8,
+        "order_by": "Random",
         "pre_delay": 0,
         "action": "Click",
         "post_wait_freezes": 500,
         "post_delay": 0,
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">选择有评论话题</font>"
-        },
-        "order_by": "Random"
+        }
     },
     "club_like_mission": {
         "pre_delay": 0,
@@ -1894,8 +1894,8 @@
         "post_delay": 300
     },
     "club_like_progress": {
-        "action": "DoNothing",
         "pre_delay": 0,
+        "action": "DoNothing",
         "post_delay": 0,
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">情报社点赞进度</font>"

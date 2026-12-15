@@ -914,6 +914,7 @@
         "template": "Group/yesterday_award_done.png",
         "pre_delay": 0,
         "action": "Custom",
+        "custom_action": "ClickRecognitionCenter",
         "post_wait_freezes": 500,
         "post_delay": 400,
         "timeout": 6000,
@@ -924,8 +925,7 @@
         "on_error": "group_yesterday_claim_failed",
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">关闭昨日奖励界面</font>"
-        },
-        "custom_action": "ClickRecognitionCenter"
+        }
     },
     "group_in_center_enter": {
         "recognition": "TemplateMatch",
@@ -1049,11 +1049,6 @@
     },
     "group_yesterday_closed": {
         "recognition": "TemplateMatch",
-        "pre_delay": 0,
-        "post_delay": 0,
-        "focus": {
-            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">已确认昨日奖励窗口关闭，继续组织任务</font>"
-        },
         "roi": [
             460,
             530,
@@ -1062,7 +1057,12 @@
         ],
         "template": "Group/copper_pray.png",
         "method": 10001,
-        "threshold": 0.94
+        "threshold": 0.94,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": {
+            "Node.Action.Starting": "<font color=\"DeepSkyBlue\">已确认昨日奖励窗口关闭，继续组织任务</font>"
+        }
     },
     "group_yesterday_claim_failed": {
         "pre_delay": 0,

@@ -27,12 +27,12 @@
                     "name": "No",
                     "pipeline_override": {
                         "club_like_mission": {
+                            "action": "DoNothing",
                             "next": [
                                 "close_surf_post",
                                 "scroll",
                                 "club_like_mission"
-                            ],
-                            "action": "DoNothing"
+                            ]
                         }
                     }
                 },

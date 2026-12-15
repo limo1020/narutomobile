@@ -1690,6 +1690,7 @@
         "on_error": "back_main_screen_failed"
     },
     "return_home_final_check": {
+        "max_hit": 2,
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 15000,
@@ -1713,8 +1714,7 @@
             "[JumpBack]return_home_uncertain_dialog",
             "[JumpBack]return_home_close_x"
         ],
-        "on_error": "retry_failed",
-        "max_hit": 2
+        "on_error": "retry_failed"
     },
     "return_home_close_notice": {
         "max_hit": 4,
