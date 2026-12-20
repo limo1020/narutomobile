@@ -18,6 +18,36 @@ object PowerController {
     // 进程被杀后面板由用户唤醒时系统恢复
     private val poweredOff = AtomicBoolean(false)
 
+    // This short lease is only armed by a user action. Never persist panel state to disk.
+    private var lockRequestedAt: Long? = null
+    private var panelHeld = false
+
+    @Synchronized
+    fun lockForBackgroundRun(): Boolean {
+        if (Build.VERSION.SDK_INT < 37 || panelHeld || !VirtualDisplayManager.hasActiveTaskDisplay()) return false
+        val wm = ServiceManager.getWindowManager()
+        if (wm.isKeyguardLocked != false || !wm.lockNow()) return false
+        lockRequestedAt = android.os.SystemClock.elapsedRealtime()
+        return true
+    }
+
+    @Synchronized
+    fun setLockedPanelOff(off: Boolean): Boolean {
+        val request = lockRequestedAt
+        lockRequestedAt = null
+        if (!off) {
+            if (!panelHeld) return true
+            panelHeld = false
+            return ServiceManager.getDisplayManager().setLockedPanelOff(false)
+        }
+        if (request == null || android.os.SystemClock.elapsedRealtime() - request !in 0L..5_000L ||
+            panelHeld || !VirtualDisplayManager.hasActiveTaskDisplay() ||
+            ServiceManager.getWindowManager().isKeyguardLocked != true
+        ) return false
+        panelHeld = ServiceManager.getDisplayManager().setLockedPanelOff(true)
+        return panelHeld
+    }
+
     private val keepAliveDisplayId = AtomicInteger(DefaultDisplayConfig.DISPLAY_NONE)
     private val keepAliveRunning = AtomicBoolean(false)
 
@@ -98,6 +128,7 @@ object PowerController {
     }
 
     fun stopUserActivityKeepAlive() {
+        setLockedPanelOff(false)
         keepAliveDisplayId.set(DefaultDisplayConfig.DISPLAY_NONE)
     }
 

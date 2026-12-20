@@ -1,5 +1,7 @@
 package com.aliothmoon.maafw.ui.components
 
+import com.aliothmoon.maafw.theme.ThemeStyle
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -93,8 +95,20 @@ fun MaaCheckbox(
         } else {
             val colors = MaterialTheme.colorScheme
             val opacity = if (enabled) 1f else 0.45f
-            Canvas(Modifier.size(22.dp)) {
-                if (checked) {
+            val sky = MaaTheme.themeStyle == ThemeStyle.REFINED
+            Canvas(Modifier.size(MaaDesignTokens.IconSize.checkboxMark)) {
+                if (sky) {
+                    val ink = if (checked) colors.primary else colors.onSurfaceVariant
+                    rotate(45f) {
+                        drawRect(ink, topLeft = center * .39f, size = size * .61f,
+                            alpha = opacity, style = Stroke(1.25.dp.toPx()))
+                    }
+                    if (checked) {
+                        val mid = Offset(size.width * .45f, size.height * .61f)
+                        drawLine(ink, Offset(size.width * .33f, center.y), mid, 1.6.dp.toPx(), StrokeCap.Round, alpha = opacity)
+                        drawLine(ink, mid, Offset(size.width * .68f, size.height * .38f), 1.6.dp.toPx(), StrokeCap.Round, alpha = opacity)
+                    }
+                } else if (checked) {
                     drawCircle(colors.primary, alpha = opacity)
                     val mid = Offset(size.width * .43f, size.height * .66f)
                     val stroke = 1.85.dp.toPx()

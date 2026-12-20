@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +54,14 @@ import com.aliothmoon.maafw.theme.ThemeStyle
  *
  * 运行日志面板与历史详情页共用一份：同一档在两处不同色，用户会以为是两种东西
  */
+internal fun Modifier.logErrorMarker(kind: RunLogKind, tint: Color): Modifier {
+    if (kind != RunLogKind.Error && kind != RunLogKind.AgentError) return this
+    return drawBehind {
+        val w = MaaDesignTokens.Border.marker.toPx()
+        drawRect(tint, size = Size(w, size.height))
+    }.padding(start = MaaDesignTokens.Spacing.sm)
+}
+
 @Composable
 fun runLogColor(kind: RunLogKind): Color = when (kind) {
     RunLogKind.Success -> MaaTheme.palette.success.content

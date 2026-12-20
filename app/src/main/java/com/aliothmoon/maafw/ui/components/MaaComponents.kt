@@ -1,10 +1,14 @@
 package com.aliothmoon.maafw.ui.components
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -71,6 +76,7 @@ import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaIcons
 import com.aliothmoon.maafw.theme.MaaTheme
+import com.aliothmoon.maafw.theme.ManMotion
 import com.aliothmoon.maafw.theme.LocalOpaqueColorScheme
 import com.aliothmoon.maafw.theme.MaaTone
 import com.aliothmoon.maafw.theme.ThemeStyle
@@ -111,18 +117,21 @@ fun MaaCard(
         LaunchedEffect(revealToken) { expanded = true }
     }
 
+    val inline = LocalSettingsGroup.current && MaaTheme.themeStyle == ThemeStyle.REFINED
+    val padding = if (inline) PaddingValues(vertical = MaaDesignTokens.Spacing.sm) else contentPadding
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = if (inline) Color.Transparent else MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = MaaTheme.style.cardElevation),
-        border = if (MaaTheme.themeStyle == ThemeStyle.REFINED) null else
-            BorderStroke(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outline),
+        border = if (LocalSettingsGroup.current) null else BorderStroke(MaaDesignTokens.Separator.thickness,
+            if (MaaTheme.themeStyle == ThemeStyle.REFINED) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outline),
     ) {
         CompositionLocalProvider(
-            LocalCardRowBleed provides contentPadding.calculateStartPadding(LayoutDirection.Ltr),
+            LocalSettingsGroup provides false,
+            LocalCardRowBleed provides padding.calculateStartPadding(LayoutDirection.Ltr),
         ) {
             Column(
-                modifier = Modifier.padding(contentPadding),
+                modifier = Modifier.padding(padding),
                 verticalArrangement = Arrangement.spacedBy(
                     if (MaaTheme.themeStyle == ThemeStyle.REFINED) MaaDesignTokens.Spacing.md else MaaDesignTokens.Spacing.sm,
                 ),
@@ -228,6 +237,7 @@ fun MaaCard(
  * 由卡片的圆角裁掉，不再缩在内容区里露出方角
  */
 val LocalCardRowBleed = staticCompositionLocalOf { 0.dp }
+internal val LocalSettingsGroup = staticCompositionLocalOf { false }
 
 /** 横向外扩 [bleed]，占位宽度不变；随后补回同样的内边距，内容位置不动 */
 fun Modifier.cardRowClickable(bleed: Dp, enabled: Boolean = true, onClick: () -> Unit): Modifier =
@@ -364,6 +374,10 @@ fun MaaSemanticOutlinedButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
+    if (filled && semantic == MaterialTheme.colorScheme.primary) {
+        MaaButton(onClick, modifier, enabled, shape, contentPadding = contentPadding, content = content)
+        return
+    }
     val background = (LocalOpaqueColorScheme.current ?: MaterialTheme.colorScheme).surface
     val onSurface = MaterialTheme.colorScheme.onSurface
     val ink = remember(semantic, contentAlpha, background, onSurface) {
@@ -497,8 +511,15 @@ fun MaaSwitch(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    val track = if (checked) colors.primary else colors.outline
-    val thumb = if (checked) colors.onPrimary else colors.surface
+    val tokens = MaaDesignTokens.Toggle
+    val fraction by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(ManMotion.fadeMs, easing = ManMotion.settle),
+        label = "switch",
+    )
+    val track = lerp(colors.outline, colors.primary, fraction)
+    val opacity = if (enabled) 1f else tokens.disabledOpacity
+    val thumb = lerp(colors.surface, colors.onPrimary, fraction)
     Box(
         modifier.toggleable(
             value = checked, enabled = enabled, role = Role.Switch,
@@ -508,12 +529,12 @@ fun MaaSwitch(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(40.dp, 24.dp).background(
-                track.copy(alpha = if (enabled) 1f else 0.42f), CircleShape,
-            ).padding(3.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+            Modifier.size(tokens.width, tokens.height).background(
+                track.copy(alpha = track.alpha * opacity), CircleShape,
+            ).padding(tokens.inset),
+            contentAlignment = BiasAlignment(2f * fraction - 1f, 0f),
         ) {
-            Box(Modifier.size(18.dp).background(thumb, CircleShape))
+            Box(Modifier.size(tokens.knob).background(thumb.copy(alpha = thumb.alpha * opacity), CircleShape))
         }
     }
 }
@@ -522,17 +543,23 @@ fun MaaSwitch(
 internal fun LineIcon(@DrawableRes icon: Int) {
     Icon(
         painter = painterResource(icon), contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(MaaDesignTokens.IconSize.md),
     )
 }
 
 @Composable
 internal fun SectionLabel(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 2.dp, top = 6.dp),
-    )
+    val sky = MaaTheme.themeStyle == ThemeStyle.REFINED
+    Row(Modifier.padding(top = MaaDesignTokens.Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        if (sky) {
+            Box(Modifier.size(5.dp).rotate(45f).background(MaterialTheme.colorScheme.primary))
+            Spacer(Modifier.width(MaaDesignTokens.Spacing.md))
+        }
+        Text(
+            text, style = if (sky) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+            color = if (sky) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**

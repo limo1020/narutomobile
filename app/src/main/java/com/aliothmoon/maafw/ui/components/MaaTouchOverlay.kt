@@ -6,15 +6,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import com.aliothmoon.maafw.theme.MaaDesignTokens.Media
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.runner.DisplayResolution
 import com.aliothmoon.maafw.runner.PreviewTouchMarker
-
-// 用来源区分颜色；松手不是异常，不再闪红。白色细边保证复杂游戏背景上仍能定位。
-private val ScriptTouch = Color(0xFF80B8FF)
-private val ManualTouch = Color(0xFF7CE1D3)
 
 /**
  * 把注入到虚拟屏的触点画在预览上
@@ -37,7 +33,7 @@ fun MaaTouchOverlay(
             val progress = (age / PreviewTouchMarker.TTL_MS.toFloat()).coerceIn(0f, 1f)
             val alpha = 1f - progress
             if (alpha <= 0f) return@forEach
-            val color = if (marker.contact > 0) ManualTouch else ScriptTouch
+            val color = if (marker.contact > 0) Media.manualTouch else Media.scriptTouch
 
             val center = Offset(
                 x = size.width * marker.x.coerceIn(0, maxX) / maxX.toFloat(),
@@ -52,12 +48,12 @@ fun MaaTouchOverlay(
                         center = center,
                         style = Stroke(width = 1.5.dp.toPx()),
                     )
-                    drawCircle(Color.White.copy(alpha = alpha), 2.dp.toPx(), center)
+                    drawCircle(Media.onBackdrop.copy(alpha = alpha), 2.dp.toPx(), center)
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     drawCircle(color.copy(alpha = alpha * 0.65f), 3.dp.toPx(), center)
-                    drawCircle(Color.White.copy(alpha = alpha), 1.dp.toPx(), center)
+                    drawCircle(Media.onBackdrop.copy(alpha = alpha), 1.dp.toPx(), center)
                 }
 
                 MotionEvent.ACTION_UP -> {

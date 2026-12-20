@@ -28,7 +28,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.isSpecified
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.toColorInt
@@ -131,7 +130,7 @@ fun MaaMarkdown(
     val textColor = color.toArgb()
     // 字号、行高按 Compose 的 density 换成 px：view.textSize 走系统 sp，页面缩放不生效；
     // 行高对齐 Compose 的 Text，不然富文本比同屏纯文本挤一截
-    val fontSizePx = with(density) { (if (style.fontSize.isSpecified) style.fontSize else 12.sp).toPx() }
+    val fontSizePx = with(density) { (if (style.fontSize.isSpecified) style.fontSize else MaterialTheme.typography.labelSmall.fontSize).toPx() }
     val lineHeightPx = with(density) { if (style.lineHeight.isSpecified) style.lineHeight.toPx() else 0f }
 
     AndroidView(

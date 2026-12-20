@@ -67,6 +67,10 @@ class FakeAppSettingsGateway : AppSettingsGateway {
         resolutionPreset.value = preset
     }
 
+    override val screenOffRun = MutableStateFlow(true)
+    override suspend fun setScreenOffRun(enabled: Boolean) { screenOffRun.value = enabled }
+    override val adaptivePower = MutableStateFlow(true)
+    override suspend fun setAdaptivePower(enabled: Boolean) { adaptivePower.value = enabled }
     override val lowPowerMode = MutableStateFlow(true)
     override suspend fun setLowPowerMode(enabled: Boolean) { lowPowerMode.value = enabled }
     override val previewFrameRate = MutableStateFlow(PreviewFrameRates.DEFAULT)

@@ -117,7 +117,7 @@ private val BlueDark = createDarkColorScheme(
     onPrimaryContainer = Color(0xFFDBEAFE)
 )
 
-/** 可选主题风格；REFINED 使用靛蓝与琥珀色。 */
+/** 可选主题风格；REFINED 为天文台，保留已有偏好键。 */
 enum class ThemeStyle { DEFAULT, SEMI_DESIGN, REFINED }
 
 // Semi Design 默认主题配色；色值取自 @douyinfe/semi-theme-default 的 _palette.scss / global.scss
@@ -349,7 +349,7 @@ fun MaaFwTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = if (themeStyle == ThemeStyle.REFINED) RefinedTypography else Typography,
-            shapes = shapesOf(styleTokens),
+            shapes = androidx.compose.runtime.remember(styleTokens) { shapesOf(styleTokens) },
         ) {
             // 必须放在 MaterialTheme 里面：它会把 LocalIndication 换成 ripple()，放外层等于没设。
             // foundation 层 clickable / selectable / toggleable 由此统一用 MaaPressIndication，

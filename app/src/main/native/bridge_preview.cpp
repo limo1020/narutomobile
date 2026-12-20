@@ -18,6 +18,7 @@
 #include <mutex>
 #include <utility>
 #include <thread>
+#include "preview_cadence.h"
 
 static PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC eglGetNativeClientBufferANDROID = nullptr;
 static PFNEGLCREATEIMAGEKHRPROC eglCreateImageKHR = nullptr;
@@ -70,9 +71,11 @@ static bool g_pendingDetach = false;
 static bool g_pendingBlank = false;
 
 static std::atomic<int64_t> g_previewFrameIntervalNanos{1000000000LL / 30};
+static std::atomic<bool> g_resumePreview{false};
 
 void SetPreviewFrameRate(int framesPerSecond) {
     switch (framesPerSecond) {
+        case 8:  // Quiet preview only, never a display refresh rate.
         case 20:
         case 30:
         case 60:
@@ -83,7 +86,12 @@ void SetPreviewFrameRate(int framesPerSecond) {
             framesPerSecond = 30;
             break;
     }
-    g_previewFrameIntervalNanos.store(1000000000LL / framesPerSecond, std::memory_order_release);
+    const auto interval = man_preview::interval(framesPerSecond);
+    const auto previous = g_previewFrameIntervalNanos.exchange(interval, std::memory_order_acq_rel);
+    if (previous > interval) {
+        std::lock_guard<std::mutex> lock(g_renderMutex);
+        g_resumePreview.store(true, std::memory_order_release);
+    }
     g_renderCv.notify_all();
 }
 
@@ -332,7 +340,8 @@ static void RenderLoop() {
             if (g_pendingImage && Clock::now() < nextFrameAt) {
                 g_renderCv.wait_until(lock, nextFrameAt, [] {
                     return !g_renderThreadRunning.load(std::memory_order_acquire) ||
-                           g_pendingWindow != nullptr || g_pendingDetach || g_pendingBlank;
+                           g_pendingWindow != nullptr || g_pendingDetach || g_pendingBlank ||
+                           g_resumePreview.load(std::memory_order_acquire);
                 });
             }
 
@@ -347,6 +356,7 @@ static void RenderLoop() {
             blank = g_pendingBlank;
             g_pendingBlank = false;
 
+            if (g_resumePreview.exchange(false, std::memory_order_acq_rel)) nextFrameAt = Clock::now();
             if (g_pendingImage && Clock::now() >= nextFrameAt) {
                 image = std::move(g_pendingImage);
             }
@@ -374,9 +384,9 @@ static void RenderLoop() {
         }
         if (image) {
             const auto interval = g_previewFrameIntervalNanos.load(std::memory_order_acquire);
-            // Thumbnail and PiP never need a full-speed EGL swap loop.
-            nextFrameAt = Clock::now() + std::chrono::nanoseconds(
-                    g_smallSurface ? 1000000000LL / 12 : interval);
+            // Only limit the display sink. Capture and the recognition frame cache are independent.
+            const auto previewInterval = man_preview::cadence(interval, g_smallSurface);
+            nextFrameAt = Clock::now() + std::chrono::nanoseconds(previewInterval);
             AHardwareBuffer *hb = nullptr;
             if (AImage_getHardwareBuffer(image.get(), &hb) == AMEDIA_OK && hb) {
                 RenderPreview(hb);

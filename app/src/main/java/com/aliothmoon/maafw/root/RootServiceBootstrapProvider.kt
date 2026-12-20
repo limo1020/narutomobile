@@ -29,14 +29,14 @@ class RootServiceBootstrapProvider : ContentProvider() {
         val binder = extras.getBinder(RootServiceBootstrapRegistry.KEY_SERVICE_BINDER)
             ?: return null
 
-        val appBinder = RootServiceBootstrapRegistry.attach(token, binder) ?: run {
-            Timber.w("Root bootstrap token not found: %s", token)
+        val owner = RootServiceBootstrapRegistry.attach(token, binder) ?: run {
+            Timber.w("Expired service bootstrap request")
             return null
         }
 
         return Bundle().apply {
-            putBinder(RootServiceBootstrapRegistry.KEY_APP_BINDER, appBinder)
-            putInt(RootServiceBootstrapRegistry.KEY_APP_PID, Process.myPid())
+            putBinder(RootServiceBootstrapRegistry.KEY_APP_BINDER, owner.binder)
+            putInt(RootServiceBootstrapRegistry.KEY_APP_PID, owner.pid)
         }
     }
 

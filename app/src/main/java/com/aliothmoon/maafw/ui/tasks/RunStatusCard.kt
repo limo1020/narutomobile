@@ -100,6 +100,7 @@ internal fun RunStatusCard(runner: RunnerState, onShowProblems: () -> Unit, prob
                         )
                     }
                 }
+                com.aliothmoon.maafw.ui.components.EstimateLabel(runner, compact = true)
                 // Each segment is an actual queue item. Collapse very long queues to a single bar.
                 val total = execution?.totalTaskCount ?: 0
                 val results = execution?.taskResults.orEmpty()

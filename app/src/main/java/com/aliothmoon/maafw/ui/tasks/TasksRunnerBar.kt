@@ -58,6 +58,7 @@ import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionUiState
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.ui.components.MaaButton
+import androidx.compose.material3.LocalContentColor
 import com.aliothmoon.maafw.ui.components.MaaOutlinedButton
 import com.aliothmoon.maafw.ui.components.MaaSemanticOutlinedButton
 import com.aliothmoon.maafw.theme.MaaTheme
@@ -104,7 +105,7 @@ internal fun RunnerToggleButton(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
                             color = if (MaaTheme.themeStyle == ThemeStyle.REFINED)
-                                MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                LocalContentColor.current else MaterialTheme.colorScheme.primary,
                         )
                         Box(Modifier.size(MaaDesignTokens.Spacing.sm))
                     }
@@ -169,21 +170,26 @@ internal fun RunnerToggleButton(
                 Text(text = stringResource(R.string.runner_quick_options), maxLines = 1)
             }
         }
-        state.resumableTask?.takeUnless { phase.isBusy }?.let { point ->
-            MaaOutlinedButton(
-                onClick = { onIntent(SessionIntent.Start(startFromTask = point)) },
-                enabled = state.canStart,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.runner_resume_current))
-                Text(
-                    point.label,
-                    modifier = Modifier.weight(1f).padding(start = MaaDesignTokens.Spacing.md),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        if (!phase.isBusy && (state.resumableTask != null || state.catchUp != null)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
+                state.resumableTask?.let { point ->
+                    MaaOutlinedButton(
+                        onClick = { onIntent(SessionIntent.Start(startFromTask = point)) },
+                        enabled = state.canStart,
+                        contentPadding = PaddingValues(horizontal = MaaDesignTokens.Spacing.sm),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.runner_resume_current), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (state.catchUp == null) Text(
+                            point.label,
+                            modifier = Modifier.weight(1f).padding(start = MaaDesignTokens.Spacing.md),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                com.aliothmoon.maafw.ui.components.CatchUpButton(state, onIntent, Modifier.weight(1f), outlined = true)
             }
         }
     }
@@ -209,7 +215,7 @@ internal fun TasksQuickOptionsPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(com.aliothmoon.maafw.theme.NightInk.copy(alpha = 0.30f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.30f))
             .clickable(interactionSource = scrimInteraction, indication = null, onClick = onDismiss),
     ) {
         Surface(
@@ -219,7 +225,7 @@ internal fun TasksQuickOptionsPanel(
                 .padding(
                     start = MaaDesignTokens.Spacing.lg,
                     end = MaaDesignTokens.Spacing.lg,
-                    bottom = PanelBottomInset + if (state.resumableTask != null && !state.runner.phase.isBusy)
+                    bottom = PanelBottomInset + if ((state.resumableTask != null || state.catchUp != null) && !state.runner.phase.isBusy)
                         48.dp + MaaDesignTokens.Spacing.sm else 0.dp,
                 )
                 // 吞掉卡片上的点击，否则会穿到下面的 scrim 上把自己关掉

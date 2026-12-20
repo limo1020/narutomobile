@@ -1,5 +1,13 @@
 package com.aliothmoon.maafw.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import com.aliothmoon.maafw.theme.ManMotion
+import com.aliothmoon.maafw.theme.MaaMotion
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
@@ -44,6 +52,10 @@ private class MaaPressIndicationNode(
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     private var pressed = false
+    private var focused = false
+    private var hovered = false
+    // Lazily allocated on the first press. No idle animation or extra graphics layer.
+    private var amount: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null
 
     override fun onAttach() {
         coroutineScope.launch {
@@ -54,25 +66,43 @@ private class MaaPressIndicationNode(
                     is PressInteraction.Press -> presses += interaction
                     is PressInteraction.Release -> presses -= interaction.press
                     is PressInteraction.Cancel -> presses -= interaction.press
+                    is HoverInteraction.Enter -> { hovered = true; invalidateDraw() }
+                    is HoverInteraction.Exit -> { hovered = false; invalidateDraw() }
+                    is FocusInteraction.Focus -> { focused = true; invalidateDraw() }
+                    is FocusInteraction.Unfocus -> { focused = false; invalidateDraw() }
                     else -> return@collect
                 }
                 if (pressed != presses.isNotEmpty()) {
                     pressed = presses.isNotEmpty()
+                    val progress = amount ?: Animatable(0f).also { amount = it }
+                    coroutineScope.launch {
+                        progress.animateTo(if (pressed) 1f else 0f, tween(MaaMotion.DURATION_SHORT, easing = ManMotion.settle))
+                    }
                     invalidateDraw()
                 }
             }
         }
     }
 
-    override fun onDetach() { pressed = false }
+    override fun onDetach() {
+        pressed = false
+        focused = false
+        hovered = false
+        amount = null
+    }
 
     override fun ContentDrawScope.draw() {
-        drawContent()
-        if (!pressed) return
-        drawOutline(
-            outline = shape.createOutline(size, layoutDirection, this),
-            color = currentValueOf(LocalContentColor),
-            alpha = PressedAlpha,
-        )
+        val fraction = amount?.value ?: 0f
+        if (!focused && !hovered && fraction == 0f) {
+            drawContent()
+            return
+        }
+        scale(1f - (1f - ManMotion.pressScale) * fraction) {
+            this@draw.drawContent()
+            val path = shape.createOutline(size, layoutDirection, this)
+            val color = currentValueOf(LocalContentColor)
+            drawOutline(path, color, alpha = maxOf(fraction * PressedAlpha, if (hovered) .045f else 0f))
+            if (focused) drawOutline(path, color, style = Stroke(width = 2f * density))
+        }
     }
 }

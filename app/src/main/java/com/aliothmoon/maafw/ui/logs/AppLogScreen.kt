@@ -11,17 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.aliothmoon.maafw.ui.components.DetailBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,30 +73,16 @@ fun AppLogScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-                title = { Text(stringResource(R.string.app_log_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
+            DetailBar(stringResource(R.string.app_log_title), onBack) {
+                if (state.files.isNotEmpty()) {
+                    TextButton(onClick = { confirmClear = true }) {
+                        Text(
+                            text = stringResource(R.string.app_log_clear),
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
-                },
-                actions = {
-                    if (state.files.isNotEmpty()) {
-                        TextButton(onClick = { confirmClear = true }) {
-                            Text(
-                                text = stringResource(R.string.app_log_clear),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
         Box(

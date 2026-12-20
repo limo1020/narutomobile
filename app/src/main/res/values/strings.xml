@@ -150,7 +150,7 @@
     <string name="settings_ui_scale_preview">字号预览</string>
     <string name="settings_theme_style_default">默认</string>
     <string name="settings_theme_style_semi">Semi Design</string>
-    <string name="settings_theme_style_refined">清简</string>
+    <string name="settings_theme_style_refined">天文台</string>
     <string name="home_updates">应用更新</string>
     <string name="settings_language">语言</string>
     <string name="settings_language_hint">切换语言会重新加载项目，运行期间不可切换</string>
@@ -718,7 +718,7 @@
     <string name="settings_preview_frame_rate">后台游戏帧率</string>
     <string name="settings_preview_frame_rate_value">%1$d FPS</string>
     <string name="settings_preview_frame_rate_desc">下一轮生效，实际帧率由设备决定。</string>
-    <string name="search_keywords_frame_rate">帧率 FPS 刷新率 小窗 省电 发热 20 30 60 90 120</string>
+    <string name="search_keywords_frame_rate">帧率 FPS 刷新率 小窗 省电 自适应省电 发热 20 30 60 90 120</string>
     <string name="settings_resolution_detail">%1$d×%2$d · %3$d dpi</string>
     <string name="settings_debug_mode">调试模式</string>
     <string name="settings_debug_mode_desc">启用后错误日志记录全部过程，MaaFramework 详细日志从下一轮运行起</string>
@@ -949,7 +949,7 @@
     <string name="search_keywords_language">语言 中文 英文 English 界面语言</string>
     <string name="search_keywords_duration">时长 超时 时间限制 自动停止 运行时间</string>
     <string name="search_keywords_notification">通知 推送 提醒 消息 Server酱 Telegram 邮件 Bark Webhook</string>
-    <string name="search_keywords_backend">启动模式 后端 Shizuku Root 提权 授权</string>
+    <string name="search_keywords_backend">启动模式 后端 本机直连 无线调试 配对 ADB Shizuku Root 提权 授权</string>
     <string name="search_keywords_resolution">分辨率 尺寸 屏幕 dpi 画面大小</string>
     <string name="search_keywords_about">关于 版本 许可证 仓库 联系</string>
     <string name="search_keywords_run_mode">运行模式 前台 后台 虚拟屏</string>
@@ -975,7 +975,7 @@
     <string name="assistant_title">屏幕常亮</string>
     <string name="assistant_keep_awake">防锁屏悬浮窗</string>
     <string name="assistant_awake_widget">常亮 · 点击关闭</string>
-    <string name="assistant_overlay_required">请先允许 MAN 显示悬浮窗，再打开此开关。</string>
+    <string name="assistant_overlay_required">请先允许栗刻显示悬浮窗，再打开此开关。</string>
     <string name="assistant_stop">关闭</string>
     <string name="assistant_overlay_failed">无法显示防锁屏悬浮窗，请检查悬浮窗和后台运行权限。</string>
     <string name="permission_external_service">外部服务</string>
@@ -1014,5 +1014,7 @@
     <string name="preview_game">游戏画面</string>
     <string name="preview_open_fullscreen">打开全屏画面</string>
     <string name="power_saving">省电模式</string>
-    <string name="power_saving_description">后台游戏目标 20 FPS，小窗预览最高 12 FPS。全屏操作保留原画质。</string>
+    <string name="power_saving_description">后台游戏目标 20 FPS，小窗预览最高 8 FPS，全屏预览最高 15 FPS。息屏时暂停预览。</string>
+    <string name="direct_not_ready">请先在首页「权限管理」中完成本机直连。</string>
+    <string name="direct_connect_failed">本机连接失败。请确认无线调试已允许当前 Wi-Fi，且主页显示 IP 地址和端口。若显示不可用，请重新开启无线调试并允许连接。</string>
 </resources>

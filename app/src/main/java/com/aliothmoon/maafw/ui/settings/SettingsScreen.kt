@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.ui.settings
 
+import com.aliothmoon.maafw.ui.components.ChapterHeader
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.layout
@@ -54,6 +55,8 @@ import androidx.core.net.toUri
 import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.RemoteBackend
+import com.aliothmoon.maafw.privileged.direct.DirectAccess
+import com.aliothmoon.maafw.ui.components.DirectPairingRow
 import com.aliothmoon.maafw.domain.ThemeMode
 import com.aliothmoon.maafw.i18n.AppLocales
 import com.aliothmoon.maafw.runner.ResolutionPresets
@@ -112,22 +115,7 @@ fun SettingsScreen(
     val searching by remember { derivedStateOf { query.isNotBlank() } }
     val focusManager = LocalFocusManager.current
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.nav_settings),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = MaaTheme.style.pagePadding - MaaDesignTokens.Spacing.lg),
-                )
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
-                actionIconContentColor = MaterialTheme.colorScheme.primary,
-            ),
-        )
+        ChapterHeader(R.string.nav_settings, Modifier.padding(horizontal = MaaTheme.style.pagePadding))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -196,16 +184,26 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    if (MaaTheme.themeStyle == ThemeStyle.REFINED) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.aliothmoon.maafw.ui.components.LocalSettingsGroup provides true,
+        ) { Column(content = content) }
+        return
+    }
     androidx.compose.material3.Surface(
         shape = MaterialTheme.shapes.medium,
+        border = androidx.compose.foundation.BorderStroke(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outlineVariant),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(content = content)
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.aliothmoon.maafw.ui.components.LocalSettingsGroup provides true,
+        ) { Column(content = content) }
     }
 }
 
 @Composable
 private fun SettingsRule() {
+    if (MaaTheme.themeStyle == ThemeStyle.REFINED) return
     androidx.compose.material3.HorizontalDivider(
         modifier = Modifier.padding(start = MaaTheme.style.cardInnerPadding + MaaDesignTokens.IconSize.md + MaaDesignTokens.Spacing.md, end = MaaTheme.style.cardInnerPadding),
         thickness = MaaDesignTokens.Separator.thickness,
@@ -609,8 +607,13 @@ private fun PerformanceCard(
                     onCheckedChange = { onIntent(SessionIntent.SetLowPowerMode(it)) },
                 )
                 if (state.lowPowerMode) {
-                    Text(stringResource(R.string.power_saving_description),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    MaaSwitchRow(
+                        label = stringResource(R.string.adaptive_power),
+                        checked = state.adaptivePower, enabled = !locked,
+                        onCheckedChange = { onIntent(SessionIntent.SetAdaptivePower(it)) },
+                    )
+                    Text(stringResource(if (state.adaptivePower) R.string.adaptive_power_description else R.string.power_saving_description),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 } else {
                     MaaFieldLabel(stringResource(R.string.settings_preview_frame_rate))
                     MaaSingleChoiceFlow(
@@ -632,17 +635,20 @@ private fun PerformanceCard(
                 MaaFieldLabel(stringResource(R.string.permission_backend))
                 MaaSingleChoiceFlow(
                     // 对齐 MaaMeow：只列后端名，不展示「可用/不可用」——选哪个都行，可用性交给连接流程判
-                    options = RemoteBackend.entries.map {
-                        it to if (it == RemoteBackend.SHIZUKU) {
-                            stringResource(R.string.permission_external_service)
-                        } else {
-                            it.display
+                    options = RemoteBackend.choices(DirectAccess.supported).map {
+                        it to when (it) {
+                            RemoteBackend.SHIZUKU -> stringResource(R.string.permission_external_service)
+                            RemoteBackend.DIRECT -> stringResource(R.string.direct_choice)
+                            RemoteBackend.ROOT -> it.display
                         }
                     },
                     selected = settingsState.remoteAccess.configuredBackend,
                     enabled = !locked,
                     onSelect = { onSettingsIntent(SettingsIntent.SetBackend(it)) },
                 )
+                if (settingsState.remoteAccess.configuredBackend == RemoteBackend.DIRECT) {
+                    DirectPairingRow(state)
+                }
             }
         }
         Spacer(Modifier.height(MaaDesignTokens.Spacing.sm))

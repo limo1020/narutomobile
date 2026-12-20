@@ -187,4 +187,16 @@ interface RemoteService {
      * 超级岛的云端鉴权断网即放行，运行通知选「超级岛」时在进度通知期间断开它
      */
     boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;
+
+    /** 仅观察现有任务屏的收帧序号，不截图。无任务屏返回负数。 */
+    long taskFrameSequence() = 86;
+
+    /** 用户点击锁屏续跑，只上锁，不解锁也不执行整机休眠。 */
+    boolean lockForBackgroundRun() = 87;
+
+    /** 仅在已上锁的后台任务中关闭内置屏。false 归还显示控制权。 */
+    boolean setLockedPanelOff(boolean off) = 88;
+
+    /** 本机直连用户单独确认后的本应用权限。不得并入常规的上线授权。 */
+    boolean setDirectRecoveryPermission(boolean enabled) = 89;
 }

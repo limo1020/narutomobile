@@ -184,6 +184,20 @@ public final class DisplayManager {
         return dm.createVirtualDisplay(name, width, height, dpi, surface, flags);
     }
 
+    // DisplayManagerGlobal only documents OFF and UNKNOWN (return control to Android).
+    // Do not change global brightness, wake/unlock the phone, or touch external displays.
+    public boolean setLockedPanelOff(boolean off) {
+        if (Build.VERSION.SDK_INT < 37) return false;
+        try {
+            Method method = manager.getClass().getMethod("requestDisplayPower", int.class, int.class);
+            return Boolean.TRUE.equals(method.invoke(manager, Display.DEFAULT_DISPLAY,
+                    off ? Display.STATE_OFF : Display.STATE_UNKNOWN));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Ln.w("Panel power request unavailable: " + e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     public DisplayListenerHandle registerDisplayListener(DisplayListener listener, Handler handler) {
         try {
             Class<?> displayListenerClass = Class.forName("android.hardware.display.DisplayManager$DisplayListener");

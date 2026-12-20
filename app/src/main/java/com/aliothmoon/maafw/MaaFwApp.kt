@@ -45,6 +45,9 @@ class MaaFwApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The session holder only owns one live Binder and its notification. It must not
+        // start another runner, schedule alarms or open a second Preferences DataStore.
+        if (Application.getProcessName() == "$packageName:direct_session") return
         AppPaths.init(this)
         CrashHandler().install()
         val app = this

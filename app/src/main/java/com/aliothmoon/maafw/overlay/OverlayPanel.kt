@@ -18,6 +18,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -55,6 +59,8 @@ fun OverlayPanel(
     val pagerState = rememberPagerState(initialPage = 0) { OverlayPanelTab.entries.size }
     val scope = rememberCoroutineScope()
     val phase = state.runner.phase
+    val offer = state.catchUp
+    var reviewing by remember(offer, phase.isBusy) { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -63,6 +69,13 @@ fun OverlayPanel(
         tonalElevation = MaaTheme.style.cardElevation,
         shadowElevation = MaaTheme.style.cardElevation,
     ) {
+        if (reviewing && offer != null && !phase.isBusy) {
+            com.aliothmoon.maafw.ui.components.CatchUpReview(
+                state, offer, TaskSurface.Overlay, onIntent, { reviewing = false },
+                Modifier.fillMaxSize().padding(MaaDesignTokens.Overlay.pad),
+            )
+            return@Surface
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -110,6 +123,14 @@ fun OverlayPanel(
                     Text(stringResource(R.string.overlay_hide), style = MaterialTheme.typography.labelSmall)
                 }
                 if (phase.isBusy) {
+                    if (phase == RunnerPhase.Running && state.runner.presentation?.activeIndex != null) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.weight(1f).align(Alignment.CenterVertically),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            com.aliothmoon.maafw.ui.components.EstimateLabel(state.runner, compact = true)
+                        }
+                    }
                     OverlayBarButton(
                         onClick = { onIntent(SessionIntent.Stop) },
                         enabled = phase != RunnerPhase.Stopping,
@@ -127,6 +148,11 @@ fun OverlayPanel(
                         )
                     }
                 } else {
+                    if (offer != null) OverlayBarButton(
+                        onClick = { reviewing = true }, enabled = state.canStart, modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.catch_up_title), style = MaterialTheme.typography.labelSmall)
+                    }
                     OverlayBarButton(
                         onClick = { onIntent(SessionIntent.Start(TaskSurface.Overlay)) },
                         enabled = state.canStart,

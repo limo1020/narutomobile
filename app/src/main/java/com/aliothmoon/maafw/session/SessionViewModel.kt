@@ -35,6 +35,7 @@ import com.aliothmoon.maafw.privileged.SystemPermission
 import com.aliothmoon.maafw.privileged.SystemPermissionState
 import com.aliothmoon.maafw.privileged.callWithTimeout
 import com.aliothmoon.maafw.project.PiInstallCoordinator
+import com.aliothmoon.maafw.project.PiInstallState
 import com.aliothmoon.maafw.project.ProjectRepository
 import com.aliothmoon.maafw.project.ProjectState
 import com.aliothmoon.maafw.project.ResolvedWelcome
@@ -56,6 +57,9 @@ import com.aliothmoon.maafw.runner.RunnerCommandResult
 import com.aliothmoon.maafw.runner.RunnerPort
 import com.aliothmoon.maafw.runner.RunnerState
 import com.aliothmoon.maafw.runner.RunResumePoint
+import com.aliothmoon.maafw.runner.CatchUpRequest
+import com.aliothmoon.maafw.runner.HistoryKey
+import com.aliothmoon.maafw.runner.today
 import com.aliothmoon.maafw.runner.focusPlainText
 import com.aliothmoon.maafw.runner.isBusy
 import com.aliothmoon.maafw.runner.ResolutionPreset
@@ -100,6 +104,8 @@ private data class SettingsSnapshot(
     val resolutionPreset: ResolutionPreset,
     val debugMode: Boolean,
     val lowPowerMode: Boolean = true,
+    val adaptivePower: Boolean = true,
+    val screenOffRun: Boolean = true,
     val previewFrameRate: Int = PreviewFrameRates.DEFAULT,
     val logBackgroundOpacity: Int = 94,
     val saveOnError: Boolean = true,
@@ -176,6 +182,10 @@ class SessionViewModel(
         snapshot.copy(taskTimeoutMinutes = minutes)
     }.combine(appSettings.lowPowerMode) { snapshot, enabled ->
         snapshot.copy(lowPowerMode = enabled)
+    }.combine(appSettings.adaptivePower) { snapshot, enabled ->
+        snapshot.copy(adaptivePower = enabled)
+    }.combine(appSettings.screenOffRun) { snapshot, enabled ->
+        snapshot.copy(screenOffRun = enabled)
     }.combine(appSettings.previewFrameRate) { snapshot, rate ->
         snapshot.copy(previewFrameRate = rate)
     }.combine(appSettings.logBackgroundOpacity) { snapshot, opacity ->
@@ -200,6 +210,18 @@ class SessionViewModel(
     /** 失效的 resource 选择写回 null 后 Resolver 不再报，这条提示只留在本进程里，重开即丢 */
     private val staleResourceNotice = MutableStateFlow<Diagnostic?>(null)
 
+    private val catchUpState = combine(
+        projectRepository.state, configurationStore.data,
+        runLauncher.insights?.book ?: MutableStateFlow(emptyMap()),
+    ) { project, config, book ->
+        val definition = (project as? ProjectState.Ready)?.definition
+        val last = book[config.activeConfigurationId?.value]
+        val key = if (definition != null && last != null && last.pending.isNotEmpty() && last.day == today()) {
+            runCatching { HistoryKey.of(definition, config, config.activeConfigurationId) }.getOrNull()
+        } else null
+        key to book
+    }.flowOn(MaaDispatchers.Default).distinctUntilChanged()
+
     val uiState: StateFlow<SessionUiState> = combine(
         projectRepository.state,
         configurationStore.data,
@@ -209,6 +231,12 @@ class SessionViewModel(
     ) { project, config, runner, privileged, settings ->
         buildUiState(project, config, runner, privileged, settings)
     }.flowOn(MaaDispatchers.Default) // resolve 属重计算，不占用主线程
+        .combine(catchUpState) { base, (key, book) ->
+            val offer = if (!base.configurationLocked && key != null) {
+                base.activeConfiguration?.let { key.offer(book, it, today()) }
+            } else null
+            base.copy(catchUp = offer)
+        }
         .combine(permissionGateway.watchdogState) { base, wd -> base.copy(watchdogState = wd) }
         .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }
         .combine(welcomePrompt) { base, welcome -> base.copy(welcomePrompt = welcome) }
@@ -382,6 +410,8 @@ class SessionViewModel(
             telemetryEnabled = settings.quick.telemetryEnabled,
             resolutionPreset = settings.resolutionPreset,
             lowPowerMode = settings.lowPowerMode,
+            adaptivePower = settings.adaptivePower,
+            screenOffRun = settings.screenOffRun,
             previewFrameRate = settings.previewFrameRate,
             logBackgroundOpacity = settings.logBackgroundOpacity,
             remoteAccess = privileged.access,
@@ -612,8 +642,16 @@ class SessionViewModel(
                 appSettings.setResolutionPreset(intent.preset)
             }
 
+            is SessionIntent.SetAdaptivePower -> guarded {
+                appSettings.setAdaptivePower(intent.enabled)
+            }
+
             is SessionIntent.SetLowPowerMode -> guarded {
                 appSettings.setLowPowerMode(intent.enabled)
+            }
+
+            is SessionIntent.SetScreenOffRun -> guarded {
+                appSettings.setScreenOffRun(intent.enabled)
             }
 
             is SessionIntent.SetPreviewFrameRate -> guarded {
@@ -651,7 +689,9 @@ class SessionViewModel(
             }
 
             SessionIntent.ReloadProject -> guarded {
-                projectRepository.reload()
+                // A locale change can recreate the activity while the package is still unpacking.
+                // The pending first load or reinstall already uses the latest locale once ready.
+                if (piInstall.state.value == PiInstallState.Ready) projectRepository.reload()
             }
 
             SessionIntent.DismissWelcome -> {
@@ -665,7 +705,7 @@ class SessionViewModel(
                 if (piInstall.reinstall()) projectRepository.reload()
             }
 
-            is SessionIntent.Start -> start(intent.surface, intent.acknowledged, intent.startFromTask)
+            is SessionIntent.Start -> start(intent.surface, intent.acknowledged, intent.startFromTask, intent.catchUp)
             SessionIntent.Stop -> stop()
 
             // 不走 guarded：预览与配置写入无关，运行中反而更需要它
@@ -843,7 +883,9 @@ class SessionViewModel(
      * 前台拦截分两层：这里拦应用内入口（前台模式没有应用内的预览环境），
      * ForegroundModePrecheck 拦定时（没人看着的那轮不占主屏）；悬浮窗手动放行
      */
-    private suspend fun start(surface: TaskSurface, acknowledged: Set<ConfirmToken>, startFromTask: RunResumePoint?) {
+    private suspend fun start(
+        surface: TaskSurface, acknowledged: Set<ConfirmToken>, startFromTask: RunResumePoint?, catchUp: CatchUpRequest?,
+    ) {
         if (startFromTask != null) {
             val config = configurationStore.data.first()
             val task = config.configurations.firstOrNull { it.id == startFromTask.configurationId }
@@ -868,7 +910,8 @@ class SessionViewModel(
         when (val result = runLauncher.launch(
             trigger,
             acknowledged,
-            configurationId = startFromTask?.configurationId,
+            configurationId = startFromTask?.configurationId ?: catchUp?.configurationId,
+            catchUp = catchUp,
             startFromTaskInstanceId = startFromTask?.taskInstanceId,
         )) {
             // 手动发起不传 requestId，这条到不了
@@ -905,7 +948,7 @@ class SessionViewModel(
                 emitEffect(SessionEffect.ShowMessage(result.reason))
 
             is RunLaunchResult.NeedsConfirmation ->
-                emitEffect(SessionEffect.ConfirmStart(result.prompt, acknowledged + result.token, startFromTask))
+                emitEffect(SessionEffect.ConfirmStart(result.prompt, acknowledged + result.token, startFromTask, catchUp))
         }
     }
 

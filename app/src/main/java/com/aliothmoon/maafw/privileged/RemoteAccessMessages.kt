@@ -8,7 +8,8 @@ import com.aliothmoon.maafw.i18n.uiTextOf
 private const val SHORT_CAUSE_MAX = 120
 
 /** Root 没有「运行」一说，su 不在就是不可用；Shizuku 不可用几乎都是服务没起 */
-fun remoteAccessMessage(backend: RemoteBackend, failure: RemoteAccessFailure): UiText = when (failure) {
+fun remoteAccessMessage(backend: RemoteBackend, failure: RemoteAccessFailure): UiText =
+    if (backend == RemoteBackend.DIRECT) uiTextOf(R.string.direct_not_ready) else when (failure) {
     RemoteAccessFailure.UNAVAILABLE ->
         if (backend == RemoteBackend.SHIZUKU) {
             uiTextOf(R.string.msg_backend_not_running, backend.display)
@@ -20,7 +21,8 @@ fun remoteAccessMessage(backend: RemoteBackend, failure: RemoteAccessFailure): U
 }
 
 /** 连接器的 message 后半截是 launcher 日志尾巴，已进 Timber 与 service_boot_debug.log，这里只留一句 */
-fun ServiceConnectResult.Failed.message(): UiText = uiTextOf(
+fun ServiceConnectResult.Failed.message(): UiText =
+    if (backend == RemoteBackend.DIRECT) uiTextOf(R.string.direct_connect_failed) else uiTextOf(
     R.string.msg_backend_connect_failed,
     backend.display,
     error.message?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }?.take(SHORT_CAUSE_MAX)

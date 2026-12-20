@@ -28,7 +28,33 @@ data class RunnerState(
     /** 仅内存；进程重启可清空 */
     val latestResult: ExecutionResult? = null,
     val resumePoint: RunResumePoint? = null,
+    /** Display only. Never used to select, schedule, skip or retry a task. */
+    val presentation: RunPresentation? = null,
 )
+
+/** A plan can include an automatic startup or start midway through the configured list.
+ * Freeze the ordered display labels, never the task payload or user options. */
+data class RunPresentation(
+    val executionId: String,
+    val configurationId: RunConfigurationId,
+    val labels: List<String>,
+    val startedNs: Long,
+    val activeIndex: Int? = null,
+    val cancelledIndex: Int? = null,
+    val endedNs: Long? = null,
+    val typicalMs: List<Long?> = emptyList(),
+    val activeSinceNs: Long? = null,
+    val observedMs: List<Long?> = emptyList(),
+) {
+    fun ended() = copy(activeIndex = null, endedNs = System.nanoTime())
+
+    internal fun afterTask(index: Int, success: Boolean, cancelled: Boolean, now: Long): RunPresentation {
+        val ms = if (index == activeIndex && success && !cancelled && activeSinceNs != null)
+            (now - activeSinceNs) / 1_000_000L else null
+        return copy(activeIndex = null, activeSinceNs = null,
+            cancelledIndex = if (cancelled) index else cancelledIndex, observedMs = observedMs + ms)
+    }
+}
 
 /** 当前任务实例的重跑位置，随本次应用会话保留。 */
 data class RunResumePoint(

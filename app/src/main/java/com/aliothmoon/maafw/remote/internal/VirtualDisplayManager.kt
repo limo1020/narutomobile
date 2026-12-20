@@ -126,6 +126,13 @@ object VirtualDisplayManager {
 
     fun getDisplayId(): Int = displayId.get()
 
+    fun hasActiveTaskDisplay(): Boolean {
+        val vd = virtualDisplay.get() ?: return false
+        val display = vd.display
+        return state.get() == STATE_CAPTURING && display.isValid && display.displayId > 0 &&
+            display.displayId == displayId.get() && display.state == android.view.Display.STATE_ON
+    }
+
     /** 每轮启动前设置；等 start() 应用，避免单独改帧率就打断正在运行的游戏。 */
     fun setRefreshRate(framesPerSecond: Int) {
         val rate = PreviewFrameRates.normalize(framesPerSecond).toFloat()

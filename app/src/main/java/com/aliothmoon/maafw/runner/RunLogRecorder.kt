@@ -11,11 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
@@ -72,6 +70,7 @@ class RunLogRecorder(
     ) {
         val pending = ConcurrentLinkedQueue<RunSessionRecord.Line>()
         val drained = CompletableDeferred<Unit>()
+        val dirty = Channel<Unit>(Channel.CONFLATED)
         var flushLoop: Job? = null
     }
 
@@ -146,7 +145,9 @@ class RunLogRecorder(
         sessions[executionId] = session
         if (writer == null) return
         session.flushLoop = scope.launch(MaaDispatchers.IO) {
-            while (isActive) {
+            // A quiet game may sit in battle for minutes. Wake only for new lines.
+            for (signal in session.dirty) {
+                if (session.pending.isEmpty()) continue
                 delay(FLUSH_INTERVAL_MS)
                 flushPending(session)
             }
@@ -297,10 +298,10 @@ class RunLogRecorder(
         /** 默认只有调试模式才落 detail（details_json 太占地方）；自带堆栈的行另说 */
         writeDetail: Boolean = includeDetails(),
     ) {
+        val rendered = if (session?.writer != null || (current && entry.isEssential)) renderText(entry.text) else null
         if (current) {
-            if (entry.isEssential) {
+            if (entry.isEssential && rendered != null) {
                 // 这一句进通知栏，只有 focus 的正文带记号；落盘那份留原文，历史页照样渲染
-                val rendered = renderText(entry.text)
                 (if (entry.kind == RunLogKind.Focus) focusPlainText(rendered) else rendered).lineSequence()
                     .firstOrNull { it.isNotBlank() }
                     ?.trim()
@@ -325,16 +326,17 @@ class RunLogRecorder(
         }
 
         // 没开会话就只留内存：会话之外的事件（比如空闲期的服务日志）不该凭空造出一个文件
-        if (session?.writer == null) return
+        if (session?.writer == null || rendered == null) return
         session.pending.add(
             RunSessionRecord.Line(
                 atMillis = entry.atMillis,
                 kind = entry.kind,
-                text = renderText(entry.text),
+                text = rendered,
                 detail = entry.detail?.takeIf { writeDetail },
                 task = entry.task,
             ),
         )
+        session.dirty.trySend(Unit)
     }
 
     private fun isCurrent(executionId: String): Boolean =
@@ -357,9 +359,10 @@ class RunLogRecorder(
 
     private fun publishBuffered() {
         _runLog.value = synchronized(uiLock) {
+            val progress = progressBuffer.toList()
             RunLogSnapshot(
-                progress = progressBuffer.toList(),
-                all = mergeById(progressBuffer, rawBuffer),
+                progress = progress,
+                all = if (rawBuffer.isEmpty()) progress else mergeById(progress, rawBuffer),
                 omittedRaw = omittedRaw,
                 firstRawId = rawBuffer.firstOrNull()?.id,
             )
@@ -369,17 +372,15 @@ class RunLogRecorder(
     /** 攒批落盘；整批只 flush 一次 */
     private suspend fun flushPending(session: Session) {
         if (session.pending.isEmpty()) return
-        withContext(MaaDispatchers.IO) {
-            fileLock.withLock {
-                // end 已经把它摘掉并关了文件
-                if (!sessions.containsValue(session)) return@withLock
-                val writer = session.writer ?: return@withLock
-                // poll 到空而不是 toList()+clear()：后者会和并发入队抢，中间那几条直接丢
-                val batch = buildList {
-                    while (true) add(session.pending.poll() ?: break)
-                }
-                writer.write(batch)
+        fileLock.withLock {
+            // end 已经把它摘掉并关了文件
+            if (!sessions.containsValue(session)) return@withLock
+            val writer = session.writer ?: return@withLock
+            // poll 到空而不是 toList()+clear()：后者会和并发入队抢，中间那几条直接丢
+            val batch = buildList {
+                while (true) add(session.pending.poll() ?: break)
             }
+            writer.write(batch)
         }
     }
 

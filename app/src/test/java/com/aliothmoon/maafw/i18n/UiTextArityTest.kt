@@ -75,16 +75,19 @@ class UiTextArityTest {
 
     /** 取 `%N$s` 里最大的 N；没有占位符即 0 */
     private fun placeholderCounts(tag: String): Map<String, Int> {
-        val document = DocumentBuilderFactory.newInstance()
-            .newDocumentBuilder()
-            .parse(File("src/main/res/values/strings.xml"))
-        val nodes = document.getElementsByTagName(tag)
+        // Android 合并 values 下所有资源文件，按功能拆分的文案也要校验。
+        val parser = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        val files = File("src/main/res/values").listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "xml" }
         return buildMap {
-            for (i in 0 until nodes.length) {
-                val element = nodes.item(i) as Element
-                val max = PLACEHOLDER.findAll(element.textContent)
-                    .maxOfOrNull { it.groupValues[1].toInt() } ?: 0
-                put(element.getAttribute("name"), max)
+            for (file in files) {
+                val nodes = parser.parse(file).getElementsByTagName(tag)
+                for (i in 0 until nodes.length) {
+                    val element = nodes.item(i) as Element
+                    val max = PLACEHOLDER.findAll(element.textContent)
+                        .maxOfOrNull { it.groupValues[1].toInt() } ?: 0
+                    put(element.getAttribute("name"), max)
+                }
             }
         }
     }

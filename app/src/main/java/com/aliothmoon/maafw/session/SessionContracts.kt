@@ -33,6 +33,8 @@ import com.aliothmoon.maafw.runner.ResolutionPresets
 import com.aliothmoon.maafw.runner.RunnerPhase
 import com.aliothmoon.maafw.runner.RunnerState
 import com.aliothmoon.maafw.runner.RunResumePoint
+import com.aliothmoon.maafw.runner.CatchUpOffer
+import com.aliothmoon.maafw.runner.CatchUpRequest
 import com.aliothmoon.maafw.runner.isBusy
 
 /** 跨页工作会话聚合态；Activity 作用域单实例，UI 只读 */
@@ -60,6 +62,7 @@ data class SessionUiState(
     val environment: ResolvedEnvironment? = null,
     val sessionDiagnostics: List<Diagnostic> = emptyList(),
     val runner: RunnerState = RunnerState(),
+    val catchUp: CatchUpOffer? = null,
     val themeMode: ThemeMode = ThemeMode.System,
     val themeStyle: ThemeStyle = ThemeStyle.REFINED,
     val debugMode: Boolean = false,
@@ -75,6 +78,8 @@ data class SessionUiState(
     val touchPreviewEnabled: Boolean = true,
     val resolutionPreset: ResolutionPreset = ResolutionPresets.default,
     val lowPowerMode: Boolean = true,
+    val adaptivePower: Boolean = true,
+    val screenOffRun: Boolean = true,
     val previewFrameRate: Int = PreviewFrameRates.DEFAULT,
     val logBackgroundOpacity: Int = 94,
     val keepAwake: com.aliothmoon.maafw.automation.KeepAwakeUiState = com.aliothmoon.maafw.automation.KeepAwakeUiState(),
@@ -303,6 +308,8 @@ sealed interface SessionIntent {
     data class SetResolutionPreset(val preset: ResolutionPreset) : SessionIntent
 
     data class SetLowPowerMode(val enabled: Boolean) : SessionIntent
+    data class SetAdaptivePower(val enabled: Boolean) : SessionIntent
+    data class SetScreenOffRun(val enabled: Boolean) : SessionIntent
 
     data class SetPreviewFrameRate(val framesPerSecond: Int) : SessionIntent
 
@@ -345,6 +352,7 @@ sealed interface SessionIntent {
         val surface: TaskSurface = TaskSurface.InApp,
         val acknowledged: Set<ConfirmToken> = emptySet(),
         val startFromTask: RunResumePoint? = null,
+        val catchUp: CatchUpRequest? = null,
     ) : SessionIntent
     data object Stop : SessionIntent
 
@@ -398,6 +406,7 @@ sealed interface SessionEffect {
         val prompt: UiText,
         val acknowledged: Set<ConfirmToken>,
         val startFromTask: RunResumePoint? = null,
+        val catchUp: CatchUpRequest? = null,
     ) : SessionEffect
 
     /** 拉起外部 Activity 需要 Context，由 Route 层执行 */

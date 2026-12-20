@@ -66,6 +66,7 @@ val runnerModule = module {
             runMode = get<AppSettingsManager>().runMode::value,
             resolutionPreset = get<AppSettingsManager>().resolutionPreset::value,
             previewFrameRate = get<AppSettingsManager>()::effectiveFrameRate,
+            adaptivePower = get<AppSettingsManager>().adaptivePower::value,
             debugMode = get<AppSettingsManager>().debugMode::value,
             saveOnError = get<AppSettingsManager>().saveOnError::value,
             recoverAfterFailure = get<AppSettingsManager>().recoverAfterFailure::value,
@@ -113,6 +114,11 @@ val runnerModule = module {
     }
 
     single { RunSessionLogStore() }
+    single {
+        com.aliothmoon.maafw.runner.RunInsights(
+            java.io.File(androidContext().noBackupFilesDir, "run-insights-v1.json"), get(named<AppCoroutineScope>()),
+        )
+    }
 
     single {
         RunLogRecorder(
@@ -156,6 +162,7 @@ val runnerModule = module {
 
     single {
         RunLauncher(
+            insights = get(),
             projectRepository = get(),
             configurationStore = get(),
             runnerPort = get(),

@@ -46,3 +46,8 @@ set_target_properties(agentexec PROPERTIES
 
 target_link_libraries(bridge log android jnigraphics mediandk EGL GLESv2)
 target_link_libraries(launcher log)
+
+# Load only while the user is pairing this device. Game capture does not link crypto.
+find_package(boringssl REQUIRED CONFIG)
+add_library(man_pair SHARED man_pair.cpp)
+target_link_libraries(man_pair boringssl::crypto_static)

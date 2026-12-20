@@ -7,7 +7,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 
-/** Local press feedback without a scale layer, custom gesture recognizer, or per-row animation. */
+/** Draw-time feedback uses the existing interaction source, with no gesture recognizer or layer. */
 fun Modifier.maaClickable(
     enabled: Boolean = true,
     indication: Boolean = true,

@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.ui.tasks
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -56,7 +57,7 @@ import kotlin.math.max
 /** 未勾选任务的文案区淡化程度；Checkbox 与删除钮不跟着淡，否则点不准 */
 private const val DisabledTaskAlpha = 0.55f
 
-/** 行尾动作使用 44dp 触控区；拖拽把手不额外消费 tap。 */
+/** 行尾控件与紧凑任务行等高，拖拽把手不额外消费 tap。 */
 @Composable
 private fun CompactActionIcon(
     icon: ImageVector,
@@ -68,7 +69,7 @@ private fun CompactActionIcon(
 ) {
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(MaaDesignTokens.IconSize.xl, MaaDesignTokens.RowHeight.compact)
             .clip(CircleShape)
             .then(
                 if (onClick != null) {
@@ -104,6 +105,7 @@ internal fun TaskRow(
     dragHandleModifier: Modifier = Modifier,
     arranging: Boolean = false,
     onArrange: () -> Unit = {},
+    running: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val contentAlpha = if (task.enabled || task.skipped) 1f else DisabledTaskAlpha
@@ -113,7 +115,7 @@ internal fun TaskRow(
             .maaClickable(enabled = task.hasOptions && !arranging, shape = MaterialTheme.shapes.medium, onClick = onClick),
         color = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
     ) {
-      Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+      Column(Modifier.padding(horizontal = MaaDesignTokens.Spacing.xs)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -121,6 +123,7 @@ internal fun TaskRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MaaCheckbox(
+                modifier = Modifier.size(MaaDesignTokens.RowHeight.compact),
                 checked = task.checkedForDisplay,
                 onCheckedChange = onToggle,
                 enabled = !locked && task.toggleable,
@@ -136,7 +139,7 @@ internal fun TaskRow(
             )
             Text(
                 text = task.label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodySmall,
                 color = if (task.effectiveEnabled) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
@@ -149,6 +152,12 @@ internal fun TaskRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (running) {
+                Text(stringResource(R.string.metal_active), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 6.dp, vertical = 2.dp))
+            }
             if (task.hasOptions) {
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,

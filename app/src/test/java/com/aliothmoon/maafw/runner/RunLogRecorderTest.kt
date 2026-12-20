@@ -528,6 +528,25 @@ class RunLogRecorderTest {
     }
 
     @Test
+    fun quietPeriodsAndImmediateStopDoNotLoseLogLines() = runTest(dispatcher) {
+        val runner = RecordingEventRunnerPort()
+        val recorder = recorder(runner)
+        recorder.begin(planOf("a"), ID)
+        for (i in 1..3) {
+            testScheduler.advanceTimeBy(60_000)
+            runner.emit(RunnerEvent.Log("after wait $i"))
+            settleRunLog()
+            assertEquals(i, sessionRecords().lineTexts().size)
+        }
+        runner.emit(RunnerEvent.Log("final"))
+        runner.emit(RunnerEvent.ExecutionFinished(ExecutionResult.Completed(emptyList())))
+        recorder.end(ID, RunEndReason.Ran(ExecutionResult.Completed(emptyList())))
+        val rows = sessionRecords()
+        assertEquals(listOf("after wait 1", "after wait 2", "after wait 3", "final"), rows.lineTexts())
+        assertTrue(rows.last() is RunSessionRecord.Footer)
+    }
+
+    @Test
     fun `end waits for the terminal marker before writing the footer`() = runTest(dispatcher) {
         val runner = RecordingEventRunnerPort()
         val recorder = recorder(runner)

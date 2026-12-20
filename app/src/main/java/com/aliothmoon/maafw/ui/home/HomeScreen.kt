@@ -4,20 +4,26 @@ import com.aliothmoon.maafw.settings.search.SettingAnchors
 import com.aliothmoon.maafw.ui.settings.search.SettingSearchTarget
 import com.aliothmoon.maafw.ui.settings.search.anchorRevealToken
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aliothmoon.maafw.service.ScreenOffRun
+import com.aliothmoon.maafw.service.ScreenRunStatus
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.launch
+import com.aliothmoon.maafw.runner.RunLogSnapshot
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.HorizontalDivider
-import com.aliothmoon.maafw.theme.NightInk
-import com.aliothmoon.maafw.theme.Sunlight
 import com.aliothmoon.maafw.ui.components.LineIcon
-import com.aliothmoon.maafw.ui.components.SectionLabel
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -66,6 +72,10 @@ import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.DiagnosticSeverity
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RemoteBackend
+import com.aliothmoon.maafw.privileged.direct.DirectAccess
+import com.aliothmoon.maafw.privileged.direct.DirectRecovery
+import com.aliothmoon.maafw.ui.components.DirectDialog
+import com.aliothmoon.maafw.ui.components.DirectPairingRow
 import com.aliothmoon.maafw.domain.ResolvedEnvironment
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.privileged.SystemPermission
@@ -107,6 +117,11 @@ fun HomeScreen(
     onSettingsIntent: (SettingsIntent) -> Unit,
     modifier: Modifier = Modifier,
     onOpenTasks: () -> Unit = {},
+    onOpenLogs: () -> Unit = onOpenTasks,
+    onOpenArchive: () -> Unit = onOpenLogs,
+    onPreview: () -> Unit = onOpenTasks,
+    visible: Boolean = true,
+    runLog: () -> RunLogSnapshot = { RunLogSnapshot.EMPTY },
 ) {
     // 取 app 标签（profile 的 app.label）而非 PI 的 name：后者是 PI 自己的标识符，不是对外呈现的名字
     val context = LocalContext.current
@@ -115,53 +130,40 @@ fun HomeScreen(
     }
     val inset = MaaTheme.style.pagePadding
     val colors = MaterialTheme.colorScheme
-    val screen = androidx.compose.ui.platform.LocalConfiguration.current
-    val twoColumns = screen.screenWidthDp >= 640
-    val columnWidth = screen.screenWidthDp * (if (twoColumns) 0.46f else 1f)
-    val compact = columnWidth < 350 * androidx.compose.ui.platform.LocalDensity.current.fontScale
-    val overview: @Composable () -> Unit = {
-        // One pre-rendered skyline. No blur, animation, per-frame drawing or per-task decoding.
-        Box(Modifier.fillMaxWidth().background(colors.surface)) {
-            Image(
-                painterResource(R.drawable.man_skyline), null,
-                Modifier.fillMaxWidth().heightIn(max = 202.dp).aspectRatio(420f / 156f)
-                    .align(Alignment.BottomCenter),
-                contentScale = ContentScale.FillBounds,
-            )
-            Row(
-                Modifier.padding(start = inset, top = if (compact) 8.dp else 15.dp).fillMaxWidth(0.52f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (appLabel == "MAN") {
-                    Icon(painterResource(R.drawable.man_signature), appLabel,
-                        modifier = Modifier.size(if (compact) 58.dp else 72.dp, 20.dp), tint = colors.onSurface)
-                } else {
-                    Text(appLabel, style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f, fill = false), maxLines = 1)
-                }
-                ServiceStatusIndicator(state.serviceStatus)
-            }
-        }
-        HomeTaskSection(state, onIntent, onOpenTasks, compact)
-        if (state.runner.phase.isBusy || state.runner.latestResult != null) {
-            Box(Modifier.padding(start = inset, end = inset, top = 12.dp)) {
-                RunStatusCard(state.runner, onShowProblems = onOpenTasks, problemsLabel = R.string.home_view_tasks)
-            }
-        }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val showing = visible && lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val busy = state.runner.phase.isBusy
+    val reduce = com.aliothmoon.maafw.theme.rememberReduceMotion()
+    val optionsY = remember { mutableIntStateOf(0) }
+    val permissionsY = remember { mutableIntStateOf(0) }
+    val aboutY = remember { mutableIntStateOf(0) }
+    fun jump(offset: Int) {
+        scope.launch { if (reduce) scroll.scrollTo(offset) else scroll.animateScrollTo(offset) }
     }
+    var lastRun by remember(state.runner.presentation?.executionId) { mutableStateOf(true) }
+    val initialTasks = remember(state.runner.presentation?.executionId) { state.activeConfiguration?.tasks }
+    val view = remember(state.runner, state.activeConfiguration, lastRun) {
+        overviewOf(state.runner, state.activeConfiguration, lastRun && initialTasks == state.activeConfiguration?.tasks)
+    }
+    LaunchedEffect(busy) { if (busy) scroll.scrollTo(0) }
     val options: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = inset).onPlaced { optionsY.intValue = it.positionInParent().y.toInt() }.padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
         ) {
-            SectionLabel(stringResource(R.string.home_common_settings))
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.home_common_settings), style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f))
+                if (view.showingRun && !busy) TextButton({ lastRun = false; jump(0) }) { Text(stringResource(R.string.metal_back)) }
+            }
             androidx.compose.material3.Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = colors.surface,
+                color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth()) {
                     if (BuildConfig.MAFW_FOREGROUND_ALLOWED) {
                         SettingSearchTarget(SettingAnchors.RUN_MODE) { RunModeSwitchCard(state, onIntent) }
                         OptionDivider()
@@ -175,6 +177,27 @@ fun HomeScreen(
                         )
                         OptionDivider()
                         MaaSwitchRow(
+                            label = stringResource(R.string.direct_offscreen),
+                            icon = R.drawable.man_clock,
+                            checked = state.screenOffRun, enabled = !state.configurationLocked,
+                            onCheckedChange = { onIntent(SessionIntent.SetScreenOffRun(it)) },
+                        )
+                        val screenStatus by ScreenOffRun.status.collectAsStateWithLifecycle()
+                        val hint = when {
+                            !state.screenOffRun -> R.string.direct_offscreen_disabled
+                            screenStatus == ScreenRunStatus.LockFailed -> R.string.direct_lock_failed
+                            screenStatus == ScreenRunStatus.Denied -> R.string.direct_offscreen_error
+                            screenStatus == ScreenRunStatus.DisplayOff -> R.string.direct_offscreen_suspended
+                            state.keepAwake.enabled -> R.string.direct_offscreen_hint
+                            screenStatus == ScreenRunStatus.Held -> R.string.direct_offscreen_held
+                            android.os.Build.VERSION.SDK_INT >= 37 -> R.string.direct_lock_hint
+                            else -> R.string.direct_offscreen_ready
+                        }
+                        Text(stringResource(hint), color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = MaaDesignTokens.Spacing.xxl, bottom = MaaDesignTokens.Spacing.sm))
+                        OptionDivider()
+                        MaaSwitchRow(
                             label = stringResource(R.string.home_close_game),
                             icon = R.drawable.man_power,
                             checked = state.closeAppAfterTask,
@@ -183,6 +206,10 @@ fun HomeScreen(
                         OptionDivider()
                     }
                     KeepAwakeCard(state.keepAwake, onIntent)
+                    if (state.runMode == RunMode.FOREGROUND) {
+                        Text(stringResource(R.string.direct_offscreen_foreground), color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             if (state.runMode == RunMode.FOREGROUND) {
@@ -193,7 +220,14 @@ fun HomeScreen(
             state.environment?.takeIf { it.controllerCandidates.size >= 2 }?.let { environment ->
                 SettingSearchTarget(SettingAnchors.CONTROLLER) { ControllerCard(environment, state, onIntent) }
             }
-            SettingSearchTarget(SettingAnchors.PERMISSIONS) { PermissionCard(state, onIntent) }
+            val detail = listOfNotNull(state.environment?.resource?.label, if (state.runMode == RunMode.BACKGROUND)
+                stringResource(R.string.preview_fps_target, state.effectiveFrameRate) else null)
+            if (detail.isNotEmpty()) Text(detail.joinToString("   ·   "), style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant)
+            Box(Modifier.onPlaced { permissionsY.intValue = it.positionInParent().y.toInt() }) {
+                SettingSearchTarget(SettingAnchors.PERMISSIONS) { PermissionCard(state, onIntent, onSettingsIntent) }
+            }
+            Spacer(Modifier.height(0.dp).onPlaced { aboutY.intValue = it.positionInParent().y.toInt() })
             MaaCard(
                 title = stringResource(R.string.home_app_and_updates),
                 leading = { LineIcon(R.drawable.man_info) },
@@ -206,14 +240,33 @@ fun HomeScreen(
             ProjectDiagnosticsCard(state)
         }
     }
-    if (twoColumns) {
-        Row(modifier.fillMaxSize()) {
-            Column(Modifier.weight(0.46f).verticalScroll(rememberScrollState())) { overview() }
-            Column(Modifier.weight(0.54f).verticalScroll(rememberScrollState())) { options() }
-        }
-    } else {
-        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            overview()
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val wide = maxWidth >= 600.dp && maxWidth > maxHeight
+        val available = maxHeight
+        val compact = available < 560.dp
+        val permissions = { jump(optionsY.intValue + permissionsY.intValue) }
+        Column(Modifier.widthIn(max = if (wide) 1240.dp else 620.dp).fillMaxSize().verticalScroll(scroll)) {
+            // Keep the first running viewport for the queue and journal. Options stay scrollable.
+            Column(Modifier.fillMaxWidth().heightIn(min = if (busy && !wide) available else 0.dp)) {
+                HomeToolbar(appLabel, busy, compact, onPreview, onOpenArchive, { jump(optionsY.intValue) },
+                    permissions, { jump(optionsY.intValue + aboutY.intValue) },
+                    lockExecutionId = state.runner.activeExecution?.executionId?.takeIf {
+                        android.os.Build.VERSION.SDK_INT >= 37 && state.runner.phase == RunnerPhase.Running &&
+                            state.screenOffRun && state.runMode == RunMode.BACKGROUND && state.privilegedServiceConnected
+                    })
+                RunHero(state, view, onIntent, onOpenTasks, permissions, showing, wide, available)
+                Column(Modifier.fillMaxWidth().padding(horizontal = inset)) {
+                    HorizontalDivider(thickness = MaaDesignTokens.Separator.thickness, color = colors.outlineVariant)
+                    if (view.showingRun) {
+                        HomeJournal(view, runLog, onOpenLogs, onOpenTasks, wide, compact)
+                        if (!busy || wide) HorizontalDivider(thickness = MaaDesignTokens.Separator.thickness, color = colors.outlineVariant)
+                    }
+                    if (!busy && state.runner.latestResult != null && (!view.showingRun ||
+                            state.runner.latestResult is com.aliothmoon.maafw.runner.ExecutionResult.Failed)) {
+                        RunStatusCard(state.runner, onShowProblems = onOpenLogs)
+                    }
+                }
+            }
             options()
         }
     }
@@ -221,68 +274,9 @@ fun HomeScreen(
 
 @Composable
 private fun OptionDivider() = HorizontalDivider(
-    modifier = Modifier.padding(start = 32.dp), thickness = 0.5.dp,
+    modifier = Modifier.padding(start = MaaDesignTokens.RowHeight.compact), thickness = MaaDesignTokens.Separator.thickness,
     color = MaterialTheme.colorScheme.outlineVariant,
 )
-
-@Composable
-private fun HomeTaskSection(
-    state: SessionUiState,
-    onIntent: (SessionIntent) -> Unit,
-    onOpenTasks: () -> Unit,
-    compact: Boolean,
-) {
-    val busy = state.runner.phase.isBusy
-    val active = state.activeConfiguration
-    val gutter = if (compact) 16.dp else 22.dp
-    Column(
-        Modifier.fillMaxWidth().background(NightInk)
-            .padding(start = gutter, end = gutter, top = 1.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().maaClickable(onClick = onOpenTasks).heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(active?.name ?: stringResource(R.string.config_select),
-                    color = Color.White,
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val detail = listOfNotNull(
-                    if (compact) null else state.environment?.resource?.label,
-                    stringResource(R.string.tasks_enabled_count, active?.tasks?.count { it.effectiveEnabled } ?: 0),
-                    if (state.runMode == RunMode.BACKGROUND)
-                        stringResource(R.string.preview_fps_target, state.effectiveFrameRate).replace(" ", "\u00A0") else null,
-                )
-                Text(detail.joinToString("   ·   "), style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFC0CDE6), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!compact) Text(stringResource(R.string.home_view_tasks), style = MaterialTheme.typography.labelMedium,
-                    color = Color.White, maxLines = 1)
-                Icon(MaaIcons.ChevronRight, if (compact) stringResource(R.string.home_view_tasks) else null,
-                    tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-        }
-        MaaButton(
-            onClick = { onIntent(if (busy) SessionIntent.Stop else SessionIntent.Start()) },
-            enabled = if (busy) state.runner.phase != RunnerPhase.Stopping else state.canStart,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Sunlight, contentColor = NightInk,
-                disabledContainerColor = Color(0xFF344361), disabledContentColor = Color(0xFFCCD4E4),
-            ),
-        ) {
-            Icon(if (busy) Icons.Filled.Stop else Icons.Filled.PlayArrow, null, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(if (busy) R.string.runner_stop else R.string.runner_start),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
 
 @Composable
 private fun OverviewCard(
@@ -334,12 +328,12 @@ private fun ServiceStatusIndicator(status: ServiceStatus) {
 
 
 @Composable
-private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> Unit) {
+private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> Unit, settings: (SettingsIntent) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val access = state.remoteAccess
     // 特权进程在线时这几项都能就地代授，按钮文案跟着换：点下去不跳系统页
     val requestText = stringResource(
-        if (state.privilegedServiceConnected) {
+        if (state.privilegedServiceConnected && access.configuredBackend != RemoteBackend.DIRECT) {
             R.string.permission_quick_grant
         } else {
             R.string.permission_request
@@ -352,7 +346,9 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
         initiallyExpanded = !state.remoteAccessGranted || !state.privilegedServiceConnected,
         revealToken = anchorRevealToken(SettingAnchors.PERMISSIONS),
     ) {
-        PermissionRow(
+        if (access.configuredBackend == RemoteBackend.DIRECT) {
+            DirectPairingRow(state)
+        } else PermissionRow(
             label = if (access.configuredBackend == RemoteBackend.SHIZUKU) {
                 stringResource(R.string.permission_external_service)
             } else {
@@ -363,7 +359,14 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
             onRequest = { onIntent(SessionIntent.RequestRemoteAccess) },
         )
 
-        ServiceActionButtons(state, onIntent)
+        if (access.configuredBackend == RemoteBackend.SHIZUKU && !state.remoteAccessGranted && DirectAccess.supported) {
+            TextButton({ settings(SettingsIntent.SetBackend(RemoteBackend.DIRECT)) }, enabled = !state.configurationLocked) {
+                Text(stringResource(R.string.direct_quick))
+            }
+        }
+        if (access.configuredBackend != RemoteBackend.DIRECT || state.remoteAccessGranted) {
+            ServiceActionButtons(state, onIntent)
+        }
         ExpandToggle(expanded = expanded, onToggle = { expanded = !expanded })
 
         if (expanded) {
@@ -495,14 +498,26 @@ private fun ExpandToggle(
 private fun ServiceActionButtons(state: SessionUiState, onIntent: (SessionIntent) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md)) {
         val connected = state.privilegedServiceConnected
+        val direct by DirectAccess.state.collectAsStateWithLifecycle()
+        val recovery by DirectRecovery.state.collectAsStateWithLifecycle()
+        val quickStart = !connected && state.remoteAccess.configuredBackend == RemoteBackend.DIRECT &&
+            direct.paired && recovery.enabled
+        var showHelp by remember(state.remoteAccess.configuredBackend) { mutableStateOf(false) }
+        if (showHelp && !connected) {
+            DirectDialog(direct, state.privilegedService) { showHelp = false }
+        }
         // 连接中图标位换转圈；颜色跟 LocalContentColor 才能吃到禁用态透明度
         val connecting = state.privilegedService == PrivilegedServiceState.Connecting
         // 对齐 MaaMeow：描边跟内容同语义色，不用默认灰描边；断开是破坏性动作压一档透明度
         val semantic = MaterialTheme.colorScheme.primary
         MaaSemanticOutlinedButton(
-            onClick = { onIntent(SessionIntent.TogglePrivilegedService) },
+            onClick = {
+                if (quickStart) {
+                    DirectAccess.startByUser { result -> showHelp = result.error != null }
+                } else onIntent(SessionIntent.TogglePrivilegedService)
+            },
             // 连接中不给点：这时候再发一次 bind 只会把状态搅乱
-            enabled = !connecting,
+            enabled = !connecting && !recovery.changing && !direct.busy,
             semantic = semantic,
             contentAlpha = if (connected) 0.82f else 1f,
             borderAlpha = if (connected) 0.45f else 0.55f,
@@ -526,7 +541,11 @@ private fun ServiceActionButtons(state: SessionUiState, onIntent: (SessionIntent
             Box(Modifier.size(MaaDesignTokens.Spacing.sm))
             Text(
                 stringResource(
-                    if (connected) R.string.home_service_disconnect else R.string.home_service_connect,
+                    when {
+                        connected -> R.string.home_service_disconnect
+                        quickStart -> R.string.recovery_start
+                        else -> R.string.home_service_connect
+                    },
                 ),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,

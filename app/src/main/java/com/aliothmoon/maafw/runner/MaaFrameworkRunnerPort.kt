@@ -71,6 +71,7 @@ class MaaFrameworkRunnerPort(
     private val previewFrameRate: () -> Int = { PreviewFrameRates.DEFAULT },
     private val recoverAfterFailure: () -> Boolean = { true },
     private val taskTimeoutMinutes: () -> Int = { TaskExecutionLimits.DEFAULT_MINUTES },
+    private val adaptivePower: () -> Boolean = { false },
 ) : RunnerPort {
 
     private val _state = MutableStateFlow(RunnerState())
@@ -161,6 +162,7 @@ class MaaFrameworkRunnerPort(
                 RunnerState(
                     phase = RunnerPhase.Idle,
                     resumePoint = current.resumePoint,
+                    presentation = current.presentation?.ended(),
                     latestResult = ExecutionResult.Failed(
                         resultReason,
                         current.activeExecution?.taskResults.orEmpty(),
@@ -246,6 +248,7 @@ class MaaFrameworkRunnerPort(
                 val execution = current.activeExecution
                 if (execution?.executionId != executionId) current else current.copy(
                     activeExecution = execution.copy(currentTaskName = name, totalTaskCount = total),
+                    presentation = current.presentation?.copy(activeIndex = index, activeSinceNs = System.nanoTime()),
                     resumePoint = resumePoints.getOrNull(index),
                 )
             }
@@ -260,6 +263,7 @@ class MaaFrameworkRunnerPort(
                     val results = execution.taskResults + result
                     current.copy(
                         activeExecution = execution.copy(completedTaskCount = results.size, taskResults = results),
+                        presentation = current.presentation?.afterTask(taskIndex, success, cancelled, System.nanoTime()),
                         resumePoint = if (success) resumePoints.getOrNull(taskIndex + 1) ?: current.resumePoint
                             else current.resumePoint,
                     )
@@ -302,7 +306,7 @@ class MaaFrameworkRunnerPort(
                         resumePoints.getOrNull(results.indexOfFirst { !it.success }) ?: current.resumePoint
                     else -> current.resumePoint
                 }
-                RunnerState(phase = RunnerPhase.Idle, latestResult = result, resumePoint = resumePoint)
+                RunnerState(phase = RunnerPhase.Idle, latestResult = result, resumePoint = resumePoint, presentation = current.presentation?.ended())
             }
         }
 
@@ -317,6 +321,8 @@ class MaaFrameworkRunnerPort(
         }
         _state.value = RunnerState(
             phase = RunnerPhase.Preparing,
+            presentation = RunPresentation(executionId, plan.runConfigurationId,
+                plan.tasks.map { it.label.ifBlank { it.taskName } }, System.nanoTime(), typicalMs = plan.typicalMs),
             activeExecution = ActiveExecution(
                 executionId = executionId,
                 runConfigurationId = plan.runConfigurationId,
@@ -454,7 +460,8 @@ class MaaFrameworkRunnerPort(
         if (!service.setVirtualDisplayMode(mode.displayMode)) {
             return uiTextOf(R.string.msg_reject_switch_display_mode, mode)
         }
-        service.setPreviewFrameRate(PreviewFrameRates.normalize(previewFrameRate()))
+        val targetRate = PreviewFrameRates.normalize(previewFrameRate())
+        service.setPreviewFrameRate(targetRate)
         // 主屏模式不建屏也不设分辨率：尺寸是设备当下的物理尺寸，由特权进程侧的采集器供数
         val (width, height) = if (mode == RunMode.BACKGROUND) {
             val preset = resolutionPreset()
@@ -475,6 +482,7 @@ class MaaFrameworkRunnerPort(
             screenWidth = width,
             screenHeight = height,
             displayMode = mode.displayMode,
+            adaptivePreview = mode == RunMode.BACKGROUND && targetRate == PreviewFrameRates.LOW_POWER && adaptivePower(),
             tasks = plan.tasks.map {
                 RuntimeTaskPayload(
                     taskName = it.taskName,

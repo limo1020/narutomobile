@@ -12,12 +12,14 @@ import com.aliothmoon.maafw.root.BootstrapRegistry
 import com.aliothmoon.maafw.root.RootServiceBootstrapRegistry
 import com.aliothmoon.maafw.root.RootServiceStarter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -67,7 +69,7 @@ abstract class ProcessServiceConnectorBackend(
 
     private lateinit var appContext: Context
 
-    val isConnecting: Boolean get() = activeLaunch?.job?.isActive == true
+    val isConnecting: Boolean get() = activeLaunch?.let { it.job.isActive && !it.attached } == true
 
     private val processName: String get() = "${appContext.packageName}:$processNameSuffix"
 
@@ -82,20 +84,36 @@ abstract class ProcessServiceConnectorBackend(
         val token = UUID.randomUUID().toString()
         val deferred = registry.register(token)
 
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val logFile = debugLogFile()
             var spawned = false
             // 整段包住：check(launcherFile) 等异常逃逸会让协程未捕获致崩溃
             val result = runCatching {
-                // 先清旧日志，确保 dump 到的一定是本次启动的产物
-                logFile.delete()
-                val command = buildStartCommand(token, logFile)
-                ServiceBootLogger.event("${eventPrefix}_SPAWN_CALL", "token=$token")
-                val handle = spawner.spawn(command)
-                spawned = true
-                awaitBinder(deferred, handle)
+                val retained = prepareConnection(appContext, token)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val binder = if (retained != null) {
+                    registry.unregister(token)
+                    ServiceBootLogger.event("${eventPrefix}_REATTACH")
+                    retained
+                } else {
+                    logFile.delete()
+                    val command = buildStartCommand(token, logFile)
+                    ServiceBootLogger.event("${eventPrefix}_SPAWN_CALL")
+                    val handle = spawner.spawn(command)
+                    spawned = true
+                    awaitBinder(deferred, handle)
+                }
+                try {
+                    verifyService(binder)
+                    connectionVerified(token, binder)
+                } catch (e: Exception) {
+                    runCatching { destroyRemote(binder) }
+                    throw e
+                }
+                binder
             }
             if (activeLaunch?.token != token) {
+                releaseConnection(token)
                 registry.unregister(token)
                 result.getOrNull()?.let { binder ->
                     runCatching { destroyRemote(binder) }
@@ -107,14 +125,24 @@ abstract class ProcessServiceConnectorBackend(
                 onBinderArrived(token, binder, callbacks)
             }.onFailure { throwable ->
                 activeLaunch = null
+                releaseConnection(token)
                 registry.unregister(token)
                 // 进程路径没有 server 端 record 代杀，卡在半路的服务进程只能自己清
                 if (spawned) spawner.killResidual(processName)
                 reportFailure(token, throwable, logFile, callbacks)
             }
         }
+        // Publish the attempt before a fast failure or callback can observe it.
         activeLaunch = ActiveLaunch(token, job)
+        job.start()
     }
+
+    protected open suspend fun prepareConnection(app: Context, token: String): IBinder? = null
+    protected open fun connectionVerified(token: String, binder: IBinder) = Unit
+    protected open fun releaseConnection(token: String) = Unit
+
+    /** Runs on the connector worker before exposing a Binder to the UI and preview. */
+    protected open fun verifyService(binder: IBinder) = Unit
 
     override fun disconnect(currentBinder: IBinder?) {
         dropActiveLaunch()
@@ -162,6 +190,7 @@ abstract class ProcessServiceConnectorBackend(
         val previous = activeLaunch ?: return
         activeLaunch = null
         previous.job.cancel()
+        releaseConnection(previous.token)
         registry.unregister(previous.token)
     }
 
@@ -205,6 +234,7 @@ abstract class ProcessServiceConnectorBackend(
 
         Timber.i("%s connected by %s bootstrap", processName, backend)
         ServiceBootLogger.event("${eventPrefix}_PROCESS_CONNECTED", "token=$token")
+        activeLaunch?.takeIf { it.token == token }?.attached = true
         callbacks.onConnected(backend, binder)
     }
 
@@ -260,6 +290,7 @@ abstract class ProcessServiceConnectorBackend(
     private data class ActiveLaunch(
         val token: String,
         val job: Job,
+        @Volatile var attached: Boolean = false,
     )
 
     private companion object {

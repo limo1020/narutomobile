@@ -12,6 +12,8 @@ import com.aliothmoon.maafw.maa.MaaGlobalOption
 import com.aliothmoon.maafw.maa.MaaLoggingLevel
 import com.aliothmoon.maafw.maa.MaaStatus
 import com.aliothmoon.maafw.remote.internal.PrimaryDisplayManager
+import com.aliothmoon.maafw.remote.internal.AdaptivePreview
+import com.aliothmoon.maafw.bridge.DriverClass
 import com.aliothmoon.maafw.remote.internal.VirtualDisplayManager
 import com.aliothmoon.maafw.runner.AgentPayload
 import com.aliothmoon.maafw.runner.RunOutcome
@@ -79,6 +81,9 @@ class MaaRunner(private val agentHost: AgentHost) {
 
     /** app 侧经 binder 现读设置后设置；不设时框架核心默认 false，出错不存现场图 */
     @Volatile
+    private var traceCallbacks = false
+
+    @Volatile
     private var saveOnError = true
 
     @Volatile
@@ -107,7 +112,8 @@ class MaaRunner(private val agentHost: AgentHost) {
 
     /** JNA 回调必须被强引用住，否则会被 GC，native 回调时踩空 */
     private val eventSink = MaaFrameworkLibrary.MaaEventCallback { _, message, detailsJson, _ ->
-        Ln.i("MaaEventCallback on $message")
+        // Ln.i writes to logcat and stdout. Recognition callbacks still reach every consumer.
+        if (traceCallbacks) Ln.i("MaaEventCallback on $message")
         runCatching { taskGuard?.onEvent(message.orEmpty(), detailsJson.orEmpty()) }
             .onFailure { Ln.w("MaaRunner: guard event ignored: ${it.message}") }
         runCatching {
@@ -176,6 +182,8 @@ class MaaRunner(private val agentHost: AgentHost) {
      * 特权进程的 CWD 不可写，Screencap 会直接失败
      */
     fun applyGlobalOptions(logDir: String, debug: Boolean) {
+        traceCallbacks = debug
+        DriverClass.traceTouches = debug
         val lib = MaaFrameworkLoader.library ?: return
         if (!setStringOption(lib, MaaGlobalOption.LOG_DIR, logDir)) {
             Ln.w("MaaRunner: set LOG_DIR failed: $logDir")
@@ -297,7 +305,10 @@ class MaaRunner(private val agentHost: AgentHost) {
                 isUserStopped = ::isStopRequested,
                 execute = { task -> executeGuardedTask(lib, task, payload.taskTimeoutMinutes) },
                 recoverToHome = { task, next -> recoverToHome(lib, task.taskName, next?.taskName) },
-                onStarted = { task, index -> notify { onTaskStarted(task.taskName, index, payload.tasks.size) } },
+                onStarted = { task, index ->
+                    AdaptivePreview.task(payload.adaptivePreview && payload.displayMode == DisplayMode.BACKGROUND, task.entry)
+                    notify { onTaskStarted(task.taskName, index, payload.tasks.size) }
+                },
                 onFinished = { task, attempt, stopped ->
                     notify { onTaskFinished(task.taskName, attempt.success, attempt.message, stopped) }
                 },
@@ -317,6 +328,7 @@ class MaaRunner(private val agentHost: AgentHost) {
             reason = "${e.javaClass.simpleName}: ${e.message}"
             Ln.e("MaaRunner: run failed: $reason")
         } finally {
+            AdaptivePreview.task(false, "")
             synchronized(lifecycleLock) {
                 running = false
                 stopRequested = false

@@ -141,23 +141,14 @@ class RunLogComposer {
      * MaaFramework 自己的 maa.log 里都有全份，这里再抄一遍只会把人要看的行埋掉
      */
     private fun callbackEntry(event: RunnerEvent.Callback, atMillis: Long, context: RunLogContext): Composed? {
-        // 落到 else 的 Node.* 是识别期最密的一档，它不看 details；compose 单协程，不必上锁
-        val details by lazy(LazyThreadSafetyMode.NONE) { parseDetails(event.details) }
-
-        // 停止时框架投递的空任务（Tasker::post_stop），不是用户的任务；
-        // 它的开始 / 完成会套上当前任务名，在末尾多出一对「开始 / 完成」
-        if (event.message in TASK_MESSAGES && details.string("entry") == STOP_MARK_ENTRY) return null
-        if (event.message in TASK_MESSAGES) {
-            if ((details?.get("internal_recovery") as? JsonPrimitive)?.booleanOrNull == true) return null
-            if (event.message != TASK_STARTING &&
-                (details?.get("runner_managed") as? JsonPrimitive)?.booleanOrNull == true
-            ) return null
-        }
-
         return when (event.message) {
             CONTROLLER_STARTING, CONTROLLER_SUCCEEDED, CONTROLLER_FAILED -> {
                 // 只讲连接；点击与截图是每帧都来的动作，讲出来就是刷屏
-                if (!details.isConnectAction()) return null
+                // Reject only definite non-connections. JSON escapes and mixed case
+                // still use the real parser and the top-level action check.
+                val raw = event.details
+                if ('\\' !in raw && !raw.contains("connect", ignoreCase = true)) return null
+                if (!parseDetails(raw).isConnectAction()) return null
                 when (event.message) {
                     CONTROLLER_STARTING -> Composed(RunLogKind.Info, uiTextOf(R.string.run_log_connecting))
                     CONTROLLER_SUCCEEDED -> Composed(RunLogKind.Success, uiTextOf(R.string.run_log_connected))
@@ -172,7 +163,7 @@ class RunLogComposer {
                 if (context.resourceBundleCount != null && resourceStarted > 1) return null
                 Composed(
                     RunLogKind.Info,
-                    uiTextOf(R.string.run_log_resource_loading, context.resourceLabel(details)),
+                    uiTextOf(R.string.run_log_resource_loading, context.resourceLabel(parseDetails(event.details))),
                 )
             }
 
@@ -182,44 +173,40 @@ class RunLogComposer {
                 if (total != null && resourceSucceeded < total) return null
                 Composed(
                     RunLogKind.Success,
-                    uiTextOf(R.string.run_log_resource_loaded, context.resourceLabel(details)),
+                    uiTextOf(R.string.run_log_resource_loaded, context.resourceLabel(parseDetails(event.details))),
                 )
             }
 
             RESOURCE_FAILED -> Composed(
                 RunLogKind.Error,
-                uiTextOf(R.string.run_log_resource_failed, context.resourceLabel(details)),
+                uiTextOf(R.string.run_log_resource_failed, context.resourceLabel(parseDetails(event.details))),
                 event.details,
             )
 
-            TASK_STARTING -> {
-                taskStartedAt = atMillis
+            TASK_STARTING, TASK_SUCCEEDED, TASK_FAILED, TASK_CANCELLED -> {
+                val details = parseDetails(event.details)
+                if (details.string("entry") == STOP_MARK_ENTRY ||
+                    (details?.get("internal_recovery") as? JsonPrimitive)?.booleanOrNull == true
+                ) return null
                 val label = context.taskLabel(details)
+                if (event.message == TASK_STARTING) {
+                    taskStartedAt = atMillis
+                    return Composed(
+                        RunLogKind.Info, uiTextOf(R.string.run_log_task_starting, label),
+                        task = RunLogTaskMark(RunLogTaskEdge.Start, label),
+                    )
+                }
+                if ((details?.get("runner_managed") as? JsonPrimitive)?.booleanOrNull == true) return null
+                val (kind, message, edge) = when (event.message) {
+                    TASK_SUCCEEDED -> Triple(RunLogKind.Success, R.string.run_log_task_succeeded, RunLogTaskEdge.Succeeded)
+                    TASK_FAILED -> Triple(RunLogKind.Error, R.string.run_log_task_failed, RunLogTaskEdge.Failed)
+                    else -> Triple(RunLogKind.Info, R.string.run_log_task_cancelled, RunLogTaskEdge.Cancelled)
+                }
                 Composed(
-                    RunLogKind.Info,
-                    uiTextOf(R.string.run_log_task_starting, label),
-                    task = RunLogTaskMark(RunLogTaskEdge.Start, label),
+                    kind, withElapsed(uiTextOf(message, label), atMillis),
+                    event.details.takeIf { kind == RunLogKind.Error }, RunLogTaskMark(edge, label),
                 )
             }
-
-            TASK_SUCCEEDED -> Composed(
-                RunLogKind.Success,
-                withElapsed(uiTextOf(R.string.run_log_task_succeeded, context.taskLabel(details)), atMillis),
-                task = RunLogTaskMark(RunLogTaskEdge.Succeeded, context.taskLabel(details)),
-            )
-
-            TASK_FAILED -> Composed(
-                RunLogKind.Error,
-                withElapsed(uiTextOf(R.string.run_log_task_failed, context.taskLabel(details)), atMillis),
-                event.details,
-                RunLogTaskMark(RunLogTaskEdge.Failed, context.taskLabel(details)),
-            )
-
-            TASK_CANCELLED -> Composed(
-                RunLogKind.Info,
-                withElapsed(uiTextOf(R.string.run_log_task_cancelled, context.taskLabel(details)), atMillis),
-                task = RunLogTaskMark(RunLogTaskEdge.Cancelled, context.taskLabel(details)),
-            )
 
             else -> null
         }
@@ -256,7 +243,6 @@ class RunLogComposer {
 
         /** MaaFramework `Tasker.cpp` 里 post_stop 的 kStopEntry */
         const val STOP_MARK_ENTRY = "MaaTaskerPostStop"
-        val TASK_MESSAGES = setOf(TASK_STARTING, TASK_SUCCEEDED, TASK_FAILED, TASK_CANCELLED)
 
         const val AGENT_FLOOD_WINDOW_MS = 2_000L
         const val AGENT_FLOOD_THRESHOLD = 15

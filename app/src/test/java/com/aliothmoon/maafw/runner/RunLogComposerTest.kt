@@ -25,6 +25,18 @@ class RunLogComposerTest {
         compose(RunnerEvent.Callback(message, details))
 
     @Test
+    fun controllerFilteringPreservesCaseEscapesAndNestedJson() {
+        val message = "Controller.Action.Starting"
+        assertNull(callback(message, """{"action":"Click","param":{"action":"Connect"}}"""))
+        assertNull(callback(message, """{"action":"Screencap"}"""))
+        assertNull(callback(message, """{"action":"Connection"}"""))
+        for (raw in listOf("""{"action":"coNNect"}""", """{"action":"\u0043onnect"}""", """{"action":"C\u006fnnect"}""")) {
+            composer.reset()
+            assertEquals(RunLogKind.Info, callback(message, raw)?.kind)
+        }
+    }
+
+    @Test
     fun `task messages become sentences with the running task name`() {
         assertEquals(
             RunLogEntry(1, 0, RunLogKind.Info, UiText.Resource(R.string.run_log_task_starting, listOf("启动应用")),

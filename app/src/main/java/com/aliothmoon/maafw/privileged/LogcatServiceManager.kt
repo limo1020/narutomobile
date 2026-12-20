@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.IBinder
 import com.aliothmoon.maafw.ILogcatService
 import com.aliothmoon.maafw.domain.RemoteBackend
+import com.aliothmoon.maafw.privileged.direct.DirectLauncher
 import com.aliothmoon.maafw.remote.LogcatCaptureServiceImpl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -23,6 +24,7 @@ object LogcatServiceManager {
 
     private val connectors: Map<RemoteBackend, LogcatConnector> = mapOf(
         RemoteBackend.SHIZUKU to LogcatConnector(RemoteBackend.SHIZUKU, ShizukuSpawner),
+        RemoteBackend.DIRECT to LogcatConnector(RemoteBackend.DIRECT, DirectLauncher),
         RemoteBackend.ROOT to LogcatConnector(RemoteBackend.ROOT, SuSpawner),
     )
 

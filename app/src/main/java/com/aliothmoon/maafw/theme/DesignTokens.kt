@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.theme
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -9,6 +10,24 @@ import androidx.compose.ui.unit.dp
  * 圆角与卡片 elevation 随风格变，见 [MaaStyleTokens] / [MaaTheme.style]
  */
 object MaaDesignTokens {
+
+    /** Fixed contrast over photos and the live game, independent of the surrounding theme. */
+    object Media {
+        val backdrop = Color.Black
+        val onBackdrop = Color.White
+        // Input-source markers carry diagnostic meaning and are only used over live frames.
+        val scriptTouch = Color(0xFF80B8FF)
+        val manualTouch = Color(0xFF7CE1D3)
+    }
+
+    object Toggle {
+        val width = 40.dp
+        val height = 24.dp
+        val inset = 3.dp
+        val knob = height - inset * 2
+        val thumb = Color.White
+        const val disabledOpacity = .42f
+    }
 
     object Spacing {
         val xxs: Dp = 2.dp
@@ -85,6 +104,7 @@ object MaaDesignTokens {
      * 尾控件本身也要跟着定高，否则行定住了、控件内部仍按自己的最小高撑
      */
     object RowHeight {
+        val touch: Dp = 44.dp
         /** 尾部挂 TextButton 的紧凑信息行：M3 按钮最小高 40dp，连着摞几行太散 */
         val compact: Dp = 32.dp
     }
@@ -226,11 +246,11 @@ val SemiStyleTokens = MaaStyleTokens(
 )
 
 val RefinedStyleTokens = MaaStyleTokens(
-    radii = MaaRadii(card = 10.dp, button = 9.dp, inner = 7.dp, segment = 5.dp, large = 16.dp),
+    radii = MaaRadii(card = 10.dp, button = 7.dp, inner = 7.dp, segment = 6.dp, large = 12.dp),
     cardElevation = 0.dp,
     cardInnerPadding = 16.dp,
-    pagePadding = 18.dp,
-    sectionSpacing = 12.dp,
+    pagePadding = 24.dp,
+    sectionSpacing = 16.dp,
 )
 
 fun styleTokensOf(style: ThemeStyle): MaaStyleTokens = when (style) {

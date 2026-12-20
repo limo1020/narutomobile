@@ -41,8 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import com.aliothmoon.maafw.theme.MaaDesignTokens.Media
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -226,7 +225,7 @@ private fun WallpaperCropContent(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Media.backdrop)
     ) {
         val totalW = constraints.maxWidth.toFloat()
         val totalH = constraints.maxHeight.toFloat()
@@ -345,27 +344,27 @@ private fun WallpaperCropContent(
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                 val maskAlpha = if (isTouching) 0.45f else 0.78f
                 drawRect(
-                    Color.Black.copy(alpha = maskAlpha),
+                    Media.backdrop.copy(alpha = maskAlpha),
                     topLeft = Offset.Zero,
                     size = Size(size.width, cropTop)
                 )
                 drawRect(
-                    Color.Black.copy(alpha = maskAlpha),
+                    Media.backdrop.copy(alpha = maskAlpha),
                     topLeft = Offset(0f, cropTop + cropH),
                     size = Size(size.width, size.height - cropTop - cropH),
                 )
                 drawRect(
-                    Color.Black.copy(alpha = maskAlpha),
+                    Media.backdrop.copy(alpha = maskAlpha),
                     topLeft = Offset(0f, cropTop),
                     size = Size(cropLeft, cropH)
                 )
                 drawRect(
-                    Color.Black.copy(alpha = maskAlpha),
+                    Media.backdrop.copy(alpha = maskAlpha),
                     topLeft = Offset(cropLeft + cropW, cropTop),
                     size = Size(size.width - cropLeft - cropW, cropH),
                 )
                 drawRect(
-                    Color.White.copy(alpha = 0.9f),
+                    Media.onBackdrop.copy(alpha = 0.9f),
                     topLeft = Offset(cropLeft, cropTop),
                     size = Size(cropW, cropH),
                     style = Stroke(width = 2.dp.toPx()),
@@ -387,7 +386,7 @@ private fun WallpaperCropContent(
                 enabled = !isSaving,
                 onClick = onCancel,
             ) {
-                Text(stringResource(R.string.dialog_cancel), color = Color.White)
+                Text(stringResource(R.string.dialog_cancel), color = Media.onBackdrop)
             }
         }
 
@@ -396,14 +395,7 @@ private fun WallpaperCropContent(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .onSizeChanged { bottomBarHeight = it.height }
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.72f)
-                        )
-                    )
-                )
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = .72f))
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             contentAlignment = Alignment.Center,
@@ -426,7 +418,7 @@ private fun WallpaperCropContent(
                     ) {
                         Text(
                             stringResource(R.string.wallpaper_crop_reset),
-                            color = Color.White
+                            color = Media.onBackdrop
                         )
                     }
                     MaaOutlinedButton(
@@ -438,7 +430,7 @@ private fun WallpaperCropContent(
                     ) {
                         Text(
                             stringResource(R.string.wallpaper_crop_rotate),
-                            color = Color.White
+                            color = Media.onBackdrop
                         )
                     }
                     MaaOutlinedButton(
@@ -447,14 +439,14 @@ private fun WallpaperCropContent(
                             cropState.scale *= 0.8f
                             cropState.applyConstraints()
                         },
-                    ) { Text("-", color = Color.White) }
+                    ) { Text("-", color = Media.onBackdrop) }
                     MaaOutlinedButton(
                         enabled = !isSaving,
                         onClick = {
                             cropState.scale *= 1.25f
                             cropState.applyConstraints()
                         },
-                    ) { Text("+", color = Color.White) }
+                    ) { Text("+", color = Media.onBackdrop) }
                 }
                 MaaButton(
                     enabled = !isSaving,

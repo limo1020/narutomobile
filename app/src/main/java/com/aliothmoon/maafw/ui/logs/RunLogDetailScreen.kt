@@ -10,17 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.aliothmoon.maafw.ui.components.DetailBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +50,7 @@ import com.aliothmoon.maafw.ui.components.rememberAnsiColorResolver
 import com.aliothmoon.maafw.ui.components.rememberRunLogCardStyle
 import com.aliothmoon.maafw.ui.components.rememberRunLogLevelPrefixes
 import com.aliothmoon.maafw.ui.components.runLogColor
+import com.aliothmoon.maafw.ui.components.logErrorMarker
 import com.aliothmoon.maafw.ui.components.runLogLevelSemantics
 import com.aliothmoon.maafw.ui.components.runLogLineFrame
 import org.koin.androidx.compose.koinViewModel
@@ -81,20 +77,7 @@ fun RunLogDetailScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-                title = { Text(stringResource(R.string.log_detail_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                        )
-                    }
-                },
-            )
+            DetailBar(stringResource(R.string.log_detail_title), onBack)
         },
     ) { padding ->
         val records = state.records
@@ -247,6 +230,7 @@ private fun LineRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .logErrorMarker(line.kind, MaterialTheme.colorScheme.error)
             .runLogLevelSemantics(prefixes, line.kind, line.text)
             .then(if (line.detail != null) Modifier.maaClickable(onClick = onToggle) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
@@ -262,15 +246,14 @@ private fun LineRow(
             if (line.kind == RunLogKind.Focus) {
                 MaaMarkdown(
                     text = line.text,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = com.aliothmoon.maafw.theme.ManType.log,
                     color = runLogColor(line.kind),
                 )
             } else {
                 Text(
                     text = rendered,
                     style = MaterialTheme.typography.labelSmall,
-                    // 与运行日志面板同一条规矩：原始转储保持等宽，合成过的按正文排版
-                    fontFamily = if (line.kind == RunLogKind.Verbose) FontFamily.Monospace else null,
+                    fontFamily = FontFamily.Monospace,
                     color = runLogColor(line.kind),
                 )
             }

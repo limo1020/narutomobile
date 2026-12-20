@@ -1,14 +1,15 @@
-<!--
-  通知栏小图标：API 21 起系统只取 alpha 通道做剪影，彩色图会被压成一团白块
-  所以这里是单色路径，不带背景也不带渐变
--->
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:tint="#FFFFFFFF">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3,5.5L4.5,7L7.5,4L6.44,2.94L4.5,4.88L4.06,4.44L3,5.5ZM10,4H21V6H10V4ZM3,12.5L4.5,14L7.5,11L6.44,9.94L4.5,11.88L4.06,11.44L3,12.5ZM10,11H21V13H10V11ZM3,19.5L4.5,21L7.5,18L6.44,16.94L4.5,18.88L4.06,18.44L3,19.5ZM10,18H21V20H10V18Z" />
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <group android:pivotX="50" android:pivotY="50" android:scaleX="1.15" android:scaleY="1.15">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M 50.4 13.5 C 49.5 25.5 38 32 38 47 C 38 61 49 70 63.8 70 C 72.5 70 80.5 64.4 85.2 58 C 84.5 76 69.6 85.5 50 85.5 C 30 85.5 15 74.8 15 56 C 15 34.5 37 32 50.4 13.5 Z" />
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M 65 21 C 66.5 34.6 72.4 40.7 85.3 42.4 C 72.4 44.3 66.6 50 65 63.5 C 63.3 50 57.5 44.3 44.5 42.4 C 57.5 40.7 63.3 34.6 65 21 Z" />
+    </group>
 </vector>

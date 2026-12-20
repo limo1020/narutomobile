@@ -5,7 +5,9 @@ import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.tasks.Copy
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.register
@@ -57,7 +59,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             configureAndroidCommon(android)
 
             val profile = buildProfile()
-            val icon = profile.appIcon?.also { configureProfileIcon(it) }
+            val icon = profile.appIcon?.also { configureProfileIcon(it, profile.appId in setOf("man", "man.ci")) }
 
             android.defaultConfig {
                 applicationId = maafwApplicationId()
@@ -241,7 +243,7 @@ private fun String.requireAppId(): String {
  * One density only, so launchers on API 26+ show the bitmap unmasked instead of an adaptive icon;
  * shipping a full adaptive set would mean the profile carrying foreground, background and densities
  */
-private fun Project.configureProfileIcon(icon: java.io.File) {
+private fun Project.configureProfileIcon(icon: java.io.File, optimizeLauncher: Boolean) {
     require(icon.isFile) { "app.icon points at a missing file: ${icon.absolutePath}" }
     val extension = icon.extension.lowercase()
     require(extension in ICON_EXTENSIONS) {
@@ -249,11 +251,33 @@ private fun Project.configureProfileIcon(icon: java.io.File) {
     }
 
     val profileResDir = layout.buildDirectory.dir("generated/profileRes")
-    val syncProfileIcon = tasks.register<Copy>("syncProfileIcon") {
+    val syncProfileIcon = tasks.register("syncProfileIcon") {
         group = "build"
-        description = "Copy the profile launcher icon into the generated resources"
-        from(icon) { rename { "$PROFILE_ICON_NAME.$extension" } }
-        into(profileResDir.map { it.dir("mipmap-xxxhdpi") })
+        description = "Prepare the profile launcher icon for Android"
+        val target = profileResDir.map { it.file("mipmap-xxxhdpi/$PROFILE_ICON_NAME.$extension") }
+        inputs.file(icon)
+        inputs.property("optimizeLauncher", optimizeLauncher)
+        outputs.file(target)
+        doLast {
+            val output = target.get().asFile
+            output.parentFile.mkdirs()
+            // The launcher/splash needs at most 192dp × 4. Leave PI, notification
+            // and recognition resources untouched, including the source PNG.
+            val original = if (optimizeLauncher && extension == "png") ImageIO.read(icon) else null
+            if (original == null || original.width <= 768 || original.width != original.height) {
+                icon.copyTo(output, overwrite = true)
+            } else {
+                val bitmap = BufferedImage(768, 768, BufferedImage.TYPE_INT_ARGB)
+                val graphics = bitmap.createGraphics()
+                try {
+                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+                    graphics.drawImage(original, 0, 0, 768, 768, null)
+                } finally {
+                    graphics.dispose()
+                }
+                check(ImageIO.write(bitmap, "png", output))
+            }
+        }
     }
     val writeProfileSplash = tasks.register("writeProfileSplash") {
         group = "build"

@@ -42,11 +42,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -199,22 +194,14 @@ fun WheelTimePicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                // 选中行：居中铺一条渐变胶囊，滚轮在其上滚动
+                // 选中行：使用平面选中底色，滚轮在其上滚动
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .height(itemHeight)
                             .clip(selectionShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        colors.primaryContainer.copy(alpha = 0.65f),
-                                        colors.primaryContainer,
-                                        colors.primaryContainer.copy(alpha = 0.65f),
-                                    )
-                                )
-                            )
+                            .background(colors.primaryContainer)
                             .border(1.dp, colors.primary.copy(alpha = 0.12f), selectionShape)
                     )
                 }
@@ -223,8 +210,7 @@ fun WheelTimePicker(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = MaaDesignTokens.Spacing.md)
-                            .fadeVerticalEdges(edgeFraction = 0.75f / visibleRows),
+                            .padding(horizontal = MaaDesignTokens.Spacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         WheelColumn(
@@ -474,23 +460,4 @@ private fun WheelColumn(
             }
         }
     }
-}
-
-/** 上下边缘做真 alpha 遮罩淡出，与所在背景色无关 */
-private fun Modifier.fadeVerticalEdges(edgeFraction: Float): Modifier {
-    val edge = edgeFraction.coerceIn(0f, 0.5f)
-    return this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    edge to Color.Black,
-                    1f - edge to Color.Black,
-                    1f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
-            )
-        }
 }

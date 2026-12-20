@@ -1,5 +1,12 @@
 package com.aliothmoon.maafw.ui.tasks
 
+import com.aliothmoon.maafw.theme.ThemeStyle
+import com.aliothmoon.maafw.theme.MaaTheme
+import com.aliothmoon.maafw.ui.components.ChapterHeader
+import com.aliothmoon.maafw.ui.components.maaClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -65,6 +72,7 @@ internal fun TaskList(
     onRequestAddTasks: () -> Unit,
     onEditTask: (String) -> Unit,
     modifier: Modifier = Modifier,
+    currentId: String? = null,
 ) {
     val copySuffix = stringResource(R.string.tasks_copy_suffix)
     var renamingTask by remember { mutableStateOf<ResolvedConfiguredTask?>(null) }
@@ -110,7 +118,10 @@ internal fun TaskList(
     }
     val tasksById = remember(active.tasks) { active.tasks.associateBy { it.instanceId } }
 
-    Column(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface)) {
+    val sky = MaaTheme.themeStyle == ThemeStyle.REFINED
+    val order = currentOrder()
+    val canStartHere = canStart && !arranging && order == canonicalIds
+    Column(if (sky) modifier else modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface)) {
         if (arranging && !locked) Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +136,7 @@ internal fun TaskList(
             contentPadding = PaddingValues(bottom = MaaDesignTokens.Spacing.sm),
         ) {
             items(
-                items = currentOrder(),
+                items = order,
                 key = { it },
                 contentType = { "task" },
             ) { instanceId ->
@@ -133,6 +144,7 @@ internal fun TaskList(
                 ReorderableItem(reorderableState, key = instanceId) { isDragging ->
                     TaskRow(
                         task = task,
+                        running = currentId == instanceId,
                         arranging = arranging && !locked,
                         onArrange = { arranging = true },
                         locked = locked,
@@ -161,7 +173,7 @@ internal fun TaskList(
                         onClick = {
                             if (task.hasOptions) onEditTask(task.instanceId)
                         },
-                        canStart = canStart && !arranging && currentOrder() == canonicalIds,
+                        canStart = canStartHere,
                         onStartFromHere = {
                             onIntent(SessionIntent.Start(startFromTask = RunResumePoint(
                                 active.id, task.instanceId, task.taskName, task.label,
@@ -171,7 +183,7 @@ internal fun TaskList(
                         modifier = if (arranging) Modifier.animateItem() else Modifier,
                     )
                 }
-                if (instanceId != currentOrder().lastOrNull()) HorizontalDivider(
+                if (!sky && instanceId != order.lastOrNull()) HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp, end = 16.dp),
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant,
@@ -223,60 +235,33 @@ internal fun ConfigurationSelectorRow(
     modifier: Modifier = Modifier,
     showLogToggle: Boolean = true,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        ConfigurationSelectorCard(
-            active = active, locked = locked, onClick = onSelectConfig,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-        )
-        if (!locked) IconButton(onClick = onAddTasks, enabled = active != null) {
-            Icon(MaaIcons.Add, stringResource(R.string.tasks_add_task), tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp))
+    val window = LocalConfiguration.current
+    val roomy = MaaTheme.themeStyle == ThemeStyle.REFINED &&
+        window.screenHeightDp >= 690 && LocalDensity.current.fontScale <= 1.25f
+    val tools: @Composable () -> Unit = {
+        if (showLogToggle) TextButton(onClick = onToggleLog, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text(stringResource(if (logOpen) R.string.tasks_list else R.string.tasks_log), maxLines = 1)
         }
-        if (showLogToggle) TextButton(
-            onClick = onToggleLog,
-            shape = MaterialTheme.shapes.small,
-            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-        ) {
-            Text(stringResource(if (logOpen) R.string.tasks_list else R.string.tasks_log))
+        if (!locked) IconButton(onClick = onAddTasks, enabled = active != null) {
+            Icon(MaaIcons.Add, stringResource(R.string.tasks_add_task), modifier = Modifier.size(MaaDesignTokens.IconSize.md))
         }
     }
-}
-
-@Composable
-private fun ConfigurationSelectorCard(
-    active: ResolvedRunConfiguration?,
-    locked: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = !locked, onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = active?.name ?: stringResource(R.string.config_select),
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stringResource(R.string.tasks_enabled_count, active?.tasks?.count { it.effectiveEnabled } ?: 0),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    if (roomy) ChapterHeader(if (logOpen) R.string.metal_run_log else R.string.nav_tasks) { tools() }
+    Row(modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        val count = remember(active?.tasks) { active?.tasks?.count { it.effectiveEnabled } ?: 0 }
+        val title = active?.name ?: stringResource(R.string.config_select)
+        val label = stringResource(R.string.tasks_enabled_count, count)
+        Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).maaClickable(enabled = !locked, onClick = onSelectConfig)
+            .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f, false)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = if (roomy) 1 else 2,
+                    overflow = TextOverflow.Ellipsis)
+                if (!roomy) Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!locked) Icon(Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(MaaDesignTokens.IconSize.md))
         }
-        if (!locked) Icon(Icons.Outlined.ExpandMore, null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        if (roomy) Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else tools()
     }
 }

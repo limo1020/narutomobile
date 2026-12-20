@@ -101,7 +101,27 @@ class ProcessServiceConnectorBehaviorTest {
 
         override fun debugLogFile(): File = logFile
 
-        override fun destroyRemote(binder: IBinder) = Unit
+        val rejected = AtomicInteger()
+        var rejectService = false
+        var retained: IBinder? = null
+        val released = AtomicInteger()
+        val confirmed = AtomicInteger()
+
+        override suspend fun prepareConnection(app: Context, token: String) = retained
+        override fun connectionVerified(token: String, binder: IBinder) {
+            confirmed.incrementAndGet()
+        }
+        override fun releaseConnection(token: String) {
+            released.incrementAndGet()
+        }
+
+        override fun verifyService(binder: IBinder) {
+            if (rejectService) error("unusable native library")
+        }
+
+        override fun destroyRemote(binder: IBinder) {
+            rejected.incrementAndGet()
+        }
 
         fun awaitToken(): String = tokens.poll(5, TimeUnit.SECONDS) ?: error("token never assigned")
     }
@@ -149,6 +169,38 @@ class ProcessServiceConnectorBehaviorTest {
             assertTrue(callbacks.awaitConnected())
             return recipient
         }
+    }
+
+    @Test
+    fun liveSessionIsVerifiedAndReattachedBeforeTryingWirelessDebugging() {
+        val h = Harness()
+        val retained = mockk<IBinder>(relaxed = true)
+        h.connector.retained = retained
+        h.spawner.spawnError = IllegalStateException("Wireless debugging disabled")
+        h.connector.connect(h.callbacks)
+        assertTrue(h.callbacks.awaitConnected())
+        assertTrue(h.callbacks.connected.single() === retained)
+        assertTrue(h.registry.pending.isEmpty())
+        assertEquals(0, h.spawner.spawnCalls.get())
+        assertEquals(1, h.connector.confirmed.get())
+        h.connector.disconnect(retained)
+        assertEquals(1, h.connector.released.get())
+        assertEquals(1, h.connector.rejected.get())
+    }
+
+    @Test
+    fun expiredSessionCannotAdvertiseReadyOrStartAnotherServerOnVerificationFailure() {
+        val h = Harness()
+        h.connector.retained = mockk<IBinder>(relaxed = true)
+        h.connector.rejectService = true
+        h.connector.connect(h.callbacks)
+        assertTrue(h.callbacks.awaitError())
+        assertTrue(h.callbacks.connected.isEmpty())
+        assertEquals(0, h.spawner.spawnCalls.get())
+        assertEquals(0, h.connector.confirmed.get())
+        assertEquals(1, h.connector.rejected.get())
+        assertEquals(1, h.connector.released.get())
+        assertTrue(h.registry.pending.isEmpty())
     }
 
     @Test
@@ -211,6 +263,19 @@ class ProcessServiceConnectorBehaviorTest {
         assertTrue(error is ProcessExitedException)
         assertEquals(126, (error as ProcessExitedException).exitCode)
         assertTrue(h.spawner.awaitKill())
+    }
+
+    @Test
+    fun unusableServiceIsDiscardedBeforePublishingBinder() {
+        val h = Harness(timeoutMs = 5_000L)
+        h.connector.rejectService = true
+        h.connector.connect(h.callbacks)
+        assertTrue(h.registry.attach(h.connector.awaitToken(), mockk<IBinder>(relaxed = true)))
+        assertTrue(h.callbacks.awaitError())
+        assertTrue(h.callbacks.connected.isEmpty())
+        assertEquals(1, h.connector.rejected.get())
+        assertFalse(h.connector.isConnecting)
+        assertEquals("unusable native library", h.callbacks.errors.single().message)
     }
 
     @Test

@@ -14,7 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import com.aliothmoon.maafw.theme.MaaTheme
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +26,6 @@ import com.aliothmoon.maafw.ui.components.MaaMarkdown
 import com.aliothmoon.maafw.ui.components.MaaPiIcon
 
 private val IconSize = 72.dp
-private val IconShape = RoundedCornerShape(16.dp)
 
 /**
  * 关于卡顶部的项目名片：图标、名称、简介居中，对齐 MXU 的关于页
@@ -47,9 +46,7 @@ internal fun AboutHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
     ) {
-        val iconModifier = Modifier
-            .shadow(6.dp, IconShape)
-            .clip(IconShape)
+        val iconModifier = Modifier.clip(RoundedCornerShape(MaaTheme.style.radii.card))
         if (icon != null) {
             MaaPiIcon(icon, IconSize, contentDescription = name, modifier = iconModifier)
         } else {

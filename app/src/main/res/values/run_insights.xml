@@ -1,0 +1,25 @@
+<resources>
+    <string name="adaptive_power">自适应省电</string>
+    <string name="adaptive_power_description">游戏目标仍为 20 Hz。后台等待 4 秒没有操作时，小窗预览降到 4 FPS，全屏预览降到 8 FPS。有操作即恢复。天地、要塞保持原速。</string>
+    <string name="catch_up_title">智能补跑</string>
+    <string name="catch_up_action">智能补跑 · %1$d</string>
+    <string name="catch_up_hint">这里只列出今天上一次未完成的任务。默认选中未执行项，其他任务可能已消耗资源，请核实后再勾选。</string>
+    <string name="catch_up_footer">请确认游戏账号和区服。补跑会先准备游戏，再按原顺序执行，不会改动任务列表。</string>
+    <string name="catch_up_preview">请打开游戏内的悬浮面板，选择「智能补跑」。</string>
+    <string name="catch_up_run">补跑 %1$d 项</string>
+    <string name="catch_up_choose">选择要补跑的任务</string>
+    <string name="catch_up_changed">补跑记录已过期或配置有变化，请重新查看任务。</string>
+    <string name="catch_up_pending">未执行</string>
+    <string name="catch_up_failed">执行失败</string>
+    <string name="catch_up_interrupted">已中断</string>
+    <string name="catch_up_unknown">待核实</string>
+    <string name="estimate_learn">正在学习任务耗时</string>
+    <string name="estimate_remaining">预计还需 %1$s</string>
+    <string name="estimate_rough">粗估还需 %1$s</string>
+    <string name="estimate_over">当前任务比平时久</string>
+    <string name="estimate_finish">约 %1$s 结束</string>
+    <string name="estimate_under_minute">不到 1 分钟</string>
+    <string name="estimate_minutes">%1$d 分钟</string>
+    <string name="estimate_hours">%1$d 小时 %2$d 分</string>
+    <string name="estimate_clock">%1$s · %2$s</string>
+</resources>

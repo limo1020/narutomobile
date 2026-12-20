@@ -3,6 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Optional. Requested only after the owner confirms one-tap recovery in a paired local session. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- 应用自更新交给系统安装器；Android 8+ 仍需用户授予“安装未知应用” -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -107,6 +112,22 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the app process alive while the privileged service drives a MaaFramework run" />
         </service>
+
+        <service
+            android:name=".privileged.direct.DirectSessionService"
+            android:exported="false"
+            android:process=":direct_session"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-controlled notification for a live on-device local session, until disconnected or the device service exits" />
+        </service>
+
+        <!-- Only while the user is pairing in system settings. No boot or restart receiver. -->
+        <service
+            android:name=".privileged.direct.PairingService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="shortService" />
 
         <service android:name=".automation.KeepAwakeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User enabled keep-screen-on overlay" />

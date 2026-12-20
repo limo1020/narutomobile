@@ -156,7 +156,7 @@
     <string name="settings_ui_scale_preview">Text preview</string>
     <string name="settings_theme_style_default">Default</string>
     <string name="settings_theme_style_semi">Semi Design</string>
-    <string name="settings_theme_style_refined">Refined</string>
+    <string name="settings_theme_style_refined">Observatory</string>
     <string name="home_updates">App updates</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_hint">Switching language reloads the project; unavailable while running</string>
@@ -728,7 +728,7 @@
     <string name="settings_preview_frame_rate">Background game frame rate</string>
     <string name="settings_preview_frame_rate_value">%1$d FPS</string>
     <string name="settings_preview_frame_rate_desc">Applies next run. Actual FPS depends on your device.</string>
-    <string name="search_keywords_frame_rate">frame rate FPS refresh small window preview power saving heat 20 30 60 90 120</string>
+    <string name="search_keywords_frame_rate">frame rate FPS refresh small window preview adaptive power saving heat 20 30 60 90 120</string>
     <string name="settings_resolution_detail">%1$d×%2$d · %3$d dpi</string>
     <string name="settings_debug_mode">Debug mode</string>
     <string name="settings_debug_mode_desc">Records everything in the error log; detailed MaaFramework logs start on the next run</string>
@@ -961,7 +961,7 @@
     <string name="search_keywords_language">language chinese english locale</string>
     <string name="search_keywords_duration">duration timeout time limit auto stop</string>
     <string name="search_keywords_notification">notification push alert message telegram email bark webhook</string>
-    <string name="search_keywords_backend">startup mode backend shizuku root privilege authorization</string>
+    <string name="search_keywords_backend">startup mode backend direct wireless debugging pairing adb shizuku root privilege authorization</string>
     <string name="search_keywords_resolution">resolution size screen dpi</string>
     <string name="search_keywords_about">about version license repository contact</string>
     <string name="search_keywords_run_mode">run mode foreground background virtual display</string>
@@ -987,7 +987,7 @@
     <string name="assistant_title">Screen awake</string>
     <string name="assistant_keep_awake">Keep-screen-on overlay</string>
     <string name="assistant_awake_widget">Awake · Tap to close</string>
-    <string name="assistant_overlay_required">Allow MAN to display over other apps, then enable this switch.</string>
+    <string name="assistant_overlay_required">Allow 栗刻 to display over other apps, then enable this switch.</string>
     <string name="assistant_stop">Stop</string>
     <string name="assistant_overlay_failed">Could not show the overlay. Check display-over-apps and background permissions.</string>
     <string name="permission_external_service">External service</string>
@@ -1027,5 +1027,7 @@
     <string name="preview_game">Game preview</string>
     <string name="preview_open_fullscreen">Open fullscreen preview</string>
     <string name="power_saving">Power saving</string>
-    <string name="power_saving_description">Targets 20 FPS in the background and up to 12 FPS for small previews. Full-screen resolution is unchanged.</string>
+    <string name="power_saving_description">Game target 20 FPS. Previews are limited to 8 FPS in a small window and 15 FPS full screen, and paused when the screen is off.</string>
+    <string name="direct_not_ready">Set up on-device pairing in Home permissions first.</string>
+    <string name="direct_connect_failed">Connection failed. Check that wireless debugging is allowed on this Wi-Fi and shows an IP address and port. If unavailable, turn it off and on, then allow the network.</string>
 </resources>

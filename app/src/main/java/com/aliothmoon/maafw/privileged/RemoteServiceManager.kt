@@ -6,6 +6,9 @@ import android.os.IBinder
 import android.os.Process
 import com.aliothmoon.maafw.RemoteService
 import com.aliothmoon.maafw.domain.RemoteBackend
+import com.aliothmoon.maafw.privileged.direct.DirectAccess
+import com.aliothmoon.maafw.privileged.direct.DirectSessionClient
+import com.aliothmoon.maafw.privileged.direct.DirectConnector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +58,7 @@ object RemoteServiceManager : PrivilegedServicePort {
 
     private val connectors: Map<RemoteBackend, RemoteServiceConnectorBackend> = mapOf(
         RemoteBackend.SHIZUKU to ShizukuProcessServiceConnector,
+        RemoteBackend.DIRECT to DirectConnector,
         RemoteBackend.ROOT to RootRemoteServiceConnector
     )
 
@@ -107,7 +111,8 @@ object RemoteServiceManager : PrivilegedServicePort {
                 _state.value = ServiceState.Connected(service)
                 ServiceBootLogger.event("BINDER_CONNECTED", "backend=$backend linkToDeath ok")
             }
-            runCatching { service.heartbeat(Process.myPid()) }
+            val owner = if (backend == RemoteBackend.DIRECT) DirectSessionClient.ownerPid(binder) else Process.myPid()
+            runCatching { service.heartbeat(owner) }
                 .onFailure { Timber.w(it, "heartbeat failed") }
         }
 
@@ -158,6 +163,8 @@ object RemoteServiceManager : PrivilegedServicePort {
 
     /** 连接器只要 applicationContext；PermissionManager 构造期「已授权即 bind」早于 [initialize]，须先注入 */
     fun initializeConnectors(context: Context) {
+        DirectConnector.initialize(context)
+        DirectAccess.initialize(context)
         RootRemoteServiceConnector.initialize(context)
         ShizukuProcessServiceConnector.initialize(context)
         LogcatServiceManager.initialize(context)
@@ -241,6 +248,7 @@ object RemoteServiceManager : PrivilegedServicePort {
 
     private fun spawnIdentity(backend: RemoteBackend): Int? = when (backend) {
         RemoteBackend.SHIZUKU -> ShizukuManager.serverUid()
+        RemoteBackend.DIRECT -> 2000 // Android shell UID
         RemoteBackend.ROOT -> 0
     }
 

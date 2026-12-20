@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maafw.constant.PrivilegedGrant
 import com.aliothmoon.maafw.service.AccessibilityHelperService
+import com.aliothmoon.maafw.privileged.direct.DirectSessionClient
 import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.i18n.uiTextFromFramework
 import com.aliothmoon.maafw.settings.AppSettingsManager
@@ -129,9 +130,9 @@ class PermissionManager(
         // 授权到手就把特权进程连上，用户不必再手动点一次
         scope.launch {
             accessPort.state
-                .map { it.isGranted(it.configuredBackend) }
+                .map { access -> access.configuredBackend.takeIf { access.isGranted(it) } }
                 .distinctUntilChanged()
-                .filter { it }
+                .filter { it != null }
                 .collect { servicePort.bind() }
         }
         // 特权进程一上线就代授，省掉用户逐个点系统页
@@ -143,6 +144,13 @@ class PermissionManager(
     /** 从 Shizuku 的授权界面切回来时状态已变，但没有回调会通知我们 */
     override fun onResume(owner: LifecycleOwner) {
         refresh()
+        if (servicePort.currentBackend == RemoteBackend.DIRECT) DirectSessionClient.promote()
+        // A cold boot can run our initialization before Android has a usable Wi-Fi network.
+        // Retry that failed bind once when the user returns. Never undo a manual disconnect.
+        val access = accessPort.state.value
+        if (access.configuredBackend == RemoteBackend.DIRECT &&
+            access.isGranted(RemoteBackend.DIRECT) && servicePort.serviceState.value == PrivilegedServiceState.Error
+        ) servicePort.bind()
     }
 
     override fun refresh() {
@@ -172,6 +180,8 @@ class PermissionManager(
      * [quickGrant] 传单个位
      */
     private suspend fun grantViaPrivileged(requested: Int): Int? {
+        // Direct pairing authorizes the local service only. Other permissions use system screens.
+        if (servicePort.currentBackend == RemoteBackend.DIRECT) return null
         val granted = withContext(MaaDispatchers.IO) {
             runCatching {
                 servicePort.serviceOrNull()?.grantPermissions(

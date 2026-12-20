@@ -71,6 +71,12 @@ data class AppSettings(
     @PrefKey(default = "true")
     val lowPowerMode: String = "true",
 
+    @PrefKey(default = "true")
+    val adaptivePower: String = "true",
+
+    @PrefKey(default = "true")
+    val screenOffRun: String = "true",
+
     /** 关闭省电模式后使用的原始目标帧率。 */
     @PrefKey(default = "${PreviewFrameRates.DEFAULT}")
     val previewFrameRate: String = PreviewFrameRates.DEFAULT.toString(),

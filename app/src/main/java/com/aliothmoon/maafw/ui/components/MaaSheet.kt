@@ -57,7 +57,7 @@ fun MaaModalSheet(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .drawBehind { drawRect(com.aliothmoon.maafw.theme.NightInk, alpha = SheetScrimAlpha) }
+                        .drawBehind { drawRect(MaaDesignTokens.Media.backdrop, alpha = SheetScrimAlpha) }
                         .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) },
                 )
                 // 顶角走风格 large（DEFAULT 12 / Semi modal 12；不用静态 pill，否则 Semi 主题顶角过圆）
@@ -102,6 +102,7 @@ fun MaaSheetHeader(
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back))
             }
         }
+        if (onBack == null) ChapterMark()
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,

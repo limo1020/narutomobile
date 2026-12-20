@@ -59,6 +59,7 @@ object StaleFrameGuard {
         val displayId = VirtualDisplayManager.getDisplayId()
         if (displayId == DefaultDisplayConfig.DISPLAY_NONE) return
         // 还在出帧就不会去查：游戏运行期间这里不发任何 binder 调用
+        AdaptivePreview.tick()
         val frameCount = NativeBridgeLib.getFrameCount()
         if (detector.onTick(frameCount) { observe(displayId) } && NativeBridgeLib.blankFrame(frameCount)) {
             Ln.w("StaleFrameGuard: nothing draws display $displayId anymore, frame buffer blanked")

@@ -1,0 +1,4 @@
+<resources>
+    <string name="observatory_next">下次运行</string>
+    <string name="observatory_rules">定时规则</string>
+</resources>

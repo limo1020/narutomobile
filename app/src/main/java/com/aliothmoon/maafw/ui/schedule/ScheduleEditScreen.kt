@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
@@ -31,8 +30,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.aliothmoon.maafw.ui.components.DetailBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -125,51 +123,30 @@ fun ScheduleEditScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-                title = {
-                    Text(
-                        stringResource(
-                            if (isNew) R.string.schedule_edit_new else R.string.schedule_edit_existing,
-                        ),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
+            DetailBar(stringResource(if (isNew) R.string.schedule_edit_new else R.string.schedule_edit_existing), onBack) {
+                if (!isNew) {
+                    IconButton(onClick = {
+                        viewModel.onIntent(ScheduleIntent.Delete(initial.id))
+                        onBack()
+                    }) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = stringResource(R.string.schedule_edit_delete),
                         )
                     }
-                },
-                // 保存/删除放顶栏，恒可见；不再压在滚动末尾（对齐 MaaMeow）
-                actions = {
-                    if (!isNew) {
-                        IconButton(onClick = {
-                            viewModel.onIntent(ScheduleIntent.Delete(initial.id))
-                            onBack()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = stringResource(R.string.schedule_edit_delete),
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            val saved = draft.normalized()
-                            viewModel.onIntent(ScheduleIntent.Save(saved))
-                            onSaved(saved)
-                            onBack()
-                        },
-                        enabled = errors.isEmpty(),
-                    ) {
-                        Text(stringResource(R.string.schedule_edit_save))
-                    }
-                },
-            )
+                }
+                TextButton(
+                    onClick = {
+                        val saved = draft.normalized()
+                        viewModel.onIntent(ScheduleIntent.Save(saved))
+                        onSaved(saved)
+                        onBack()
+                    },
+                    enabled = errors.isEmpty(),
+                ) {
+                    Text(stringResource(R.string.schedule_edit_save))
+                }
+            }
         },
     ) { padding ->
         Column(

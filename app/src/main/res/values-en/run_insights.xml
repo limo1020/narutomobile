@@ -1,0 +1,25 @@
+<resources>
+    <string name="adaptive_power">Adaptive power saving</string>
+    <string name="adaptive_power_description">Game target stays at 20 Hz. After 4 seconds without input, previews slow to 4 FPS in a small window or 8 FPS full screen. Input restores the usual rate. Battlefield and Stronghold stay at full speed.</string>
+    <string name="catch_up_title">Catch up</string>
+    <string name="catch_up_action">Catch up · %1$d</string>
+    <string name="catch_up_hint">Only unfinished tasks from today’s last run are shown. Unstarted tasks are selected. Check the others for potential resource use before selecting them.</string>
+    <string name="catch_up_footer">Check your account and server. The game will be prepared first. Tasks will run in order without changing your list.</string>
+    <string name="catch_up_preview">Open the floating panel in the game and choose Catch up.</string>
+    <string name="catch_up_run">Run %1$d</string>
+    <string name="catch_up_choose">Select tasks</string>
+    <string name="catch_up_changed">This list expired or the configuration changed. Review your tasks again.</string>
+    <string name="catch_up_pending">Not started</string>
+    <string name="catch_up_failed">Failed</string>
+    <string name="catch_up_interrupted">Interrupted</string>
+    <string name="catch_up_unknown">Unconfirmed</string>
+    <string name="estimate_learn">Learning task times</string>
+    <string name="estimate_remaining">About %1$s left</string>
+    <string name="estimate_rough">Roughly %1$s left</string>
+    <string name="estimate_over">Taking longer than usual</string>
+    <string name="estimate_finish">Finish around %1$s</string>
+    <string name="estimate_under_minute">under 1 min</string>
+    <string name="estimate_minutes">%1$d min</string>
+    <string name="estimate_hours">%1$d h %2$d min</string>
+    <string name="estimate_clock">%1$s · %2$s</string>
+</resources>

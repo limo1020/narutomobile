@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo;
 import android.os.SystemClock;
 
 import com.aliothmoon.maafw.remote.internal.ActivityUtils;
+import com.aliothmoon.maafw.remote.internal.AdaptivePreview;
 import com.aliothmoon.maafw.remote.internal.GameFpsMonitor;
 import com.aliothmoon.maafw.remote.internal.PrimaryDisplayManager;
 import com.aliothmoon.maafw.third.FakeContext;
@@ -27,6 +28,7 @@ public final class DriverClass {
 
     /** 无障碍写文本前拿它校验焦点输入框属于谁，免得写进别的应用 */
     private static volatile String targetPackage;
+    public static volatile boolean traceTouches;
 
     /** 各 contact 按下的时刻（uptime ms），抬起时据此补足最短按住时长，见 {@link TapHoldPolicy} */
     private static final ConcurrentHashMap<Integer, Long> downAt = new ConcurrentHashMap<>();
@@ -109,38 +111,38 @@ public final class DriverClass {
      * 报失败的话 MaaFramework 直接判节点失败，不会再识别一轮重点
      */
     public static boolean touchDown(int x, int y, int contact, int displayId) {
+        AdaptivePreview.interaction();
         InputControlUtils.TouchResult result = InputControlUtils.down(x, y, contact, displayId);
         if (result == InputControlUtils.TouchResult.DELIVERED) {
             downAt.put(contact, SystemClock.uptimeMillis());
-            moved.remove(contact);
+            if (traceTouches) moved.remove(contact);
         }
         return result != InputControlUtils.TouchResult.FAILED;
     }
 
     public static boolean touchMove(int x, int y, int contact, int displayId) {
-        moved.put(contact, Boolean.TRUE);
+        if (traceTouches) moved.put(contact, Boolean.TRUE);
         return InputControlUtils.move(x, y, contact, displayId);
     }
 
     /**
      * 抬起前补足最短按住时长：低帧率下按下与抬起落进同一帧间隙，游戏会整个吞掉这次点击
      *
-     * 每次都记一行，用来实测按住时长、帧率与漏点的关系，参数定下来后再收
+     * 只有调试模式逐条记录坐标，连点时避免在输入线程做格式化和日志写入。
      */
     public static boolean touchUp(int x, int y, int contact, int displayId) {
         Long down = downAt.remove(contact);
-        boolean swipe = moved.remove(contact) != null;
+        boolean swipe = traceTouches && moved.remove(contact) != null;
         if (down != null) {
             long held = SystemClock.uptimeMillis() - down;
             float fps = GameFpsMonitor.currentFps();
-            long minHold = TapHoldPolicy.minHoldMs(fps);
             long pad = TapHoldPolicy.padMs(held, fps);
             if (pad > 0) {
                 SystemClock.sleep(pad);
             }
-            Ln.i(TAG + String.format(Locale.US,
+            if (traceTouches) Ln.i(TAG + String.format(Locale.US,
                     ": touchUp %s contact=%d at=(%d,%d) held=%dms fps=%.1f minHold=%dms pad=%dms display=%d",
-                    swipe ? "swipe" : "tap", contact, x, y, held, fps, minHold, pad, displayId));
+                    swipe ? "swipe" : "tap", contact, x, y, held, fps, TapHoldPolicy.minHoldMs(fps), pad, displayId));
         }
         return InputControlUtils.up(x, y, contact, displayId);
     }

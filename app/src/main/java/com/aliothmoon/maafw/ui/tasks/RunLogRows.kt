@@ -27,6 +27,7 @@ import com.aliothmoon.maafw.ui.components.ansiAnnotated
 import com.aliothmoon.maafw.ui.components.maaClickable
 import com.aliothmoon.maafw.ui.components.rememberAnsiColorResolver
 import com.aliothmoon.maafw.ui.components.runLogColor
+import com.aliothmoon.maafw.ui.components.logErrorMarker
 import com.aliothmoon.maafw.ui.components.runLogLevelSemantics
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -147,6 +148,7 @@ internal fun RunLogRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .logErrorMarker(entry.kind, MaterialTheme.colorScheme.error)
             .runLogLevelSemantics(prefixes, entry.kind, body)
             .then(if (entry.detail != null) Modifier.maaClickable(onClick = onToggle) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
@@ -162,14 +164,14 @@ internal fun RunLogRow(
             if (entry.kind == RunLogKind.Focus) {
                 MaaMarkdown(
                     text = focusBody,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = com.aliothmoon.maafw.theme.ManType.log,
                     color = runLogColor(entry.kind),
                 )
                 return@Column
             }
             Text(
                 text = rendered,
-                style = MaterialTheme.typography.bodySmall,
+                style = com.aliothmoon.maafw.theme.ManType.log,
                 // ANSI 指定的颜色写在 span 上，压过这里的整行色；没指定的段落仍按 kind 走
                 color = runLogColor(entry.kind),
             )

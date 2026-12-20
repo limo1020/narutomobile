@@ -23,6 +23,8 @@ import com.aliothmoon.maafw.notification.stringRes
 import com.aliothmoon.maafw.runner.FocusChannel
 import com.aliothmoon.maafw.runner.FocusDispatcher
 import com.aliothmoon.maafw.runner.RunLogRecorder
+import com.aliothmoon.maafw.runner.warn
+import com.aliothmoon.maafw.i18n.uiTextOf
 import com.aliothmoon.maafw.runner.RunnerPhase
 import com.aliothmoon.maafw.runner.RunnerPort
 import com.aliothmoon.maafw.runner.RunnerState
@@ -70,6 +72,9 @@ class RunForegroundService : Service() {
     private val appScope: CoroutineScope by inject(named<AppCoroutineScope>())
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val screenRun by lazy { ScreenOffRun(this, serviceScope) {
+        shouldKeepCpu(runnerPort.state.value.phase, appSettings.runMode.value, appSettings.screenOffRun.value)
+    } }
     private var observeJob: Job? = null
 
     /** 通知刷新节流的上次落点；MaaFramework 的进度回调能一秒来好几条 */
@@ -105,6 +110,14 @@ class RunForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (foregroundDenied) return START_NOT_STICKY
+        if (intent?.action == LOCK_FOR_RUN) {
+            val run = runnerPort.state.value
+            val id = intent.getStringExtra(EXECUTION)
+            if (id != null && run.phase == RunnerPhase.Running && run.activeExecution?.executionId == id) {
+                screenRun.lockForRun()
+            }
+            return START_NOT_STICKY
+        }
         // 系统可能只走 onStartCommand；FGS 提升要在这里再保一次
         val snapshot = runnerPort.state.value
         if (!startAsForeground(buildNotification(snapshot, recorder.liveUpdateStatus.value))) {
@@ -119,6 +132,7 @@ class RunForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        screenRun.stop()
         observeJob = null
         releaseIslandGate()
         serviceScope.cancel()
@@ -127,7 +141,20 @@ class RunForegroundService : Service() {
 
     private fun observe() {
         if (observeJob?.isActive == true) return
+        screenRun.start()
         observeJob = serviceScope.launch {
+            launch {
+                ScreenOffRun.status.collect { status ->
+                    val warning = when (status) {
+                        ScreenRunStatus.LockFailed -> R.string.direct_lock_failed
+                        ScreenRunStatus.DisplayOff -> R.string.direct_offscreen_suspended
+                        ScreenRunStatus.Denied -> R.string.direct_offscreen_error
+                        else -> return@collect
+                    }
+                    val id = runnerPort.state.value.activeExecution?.executionId ?: return@collect
+                    recorder.warn(id, uiTextOf(warning))
+                }
+            }
             launch { observeProgress() }
             launch { observeFocusNotifications() }
         }
@@ -147,6 +174,7 @@ class RunForegroundService : Service() {
                 stopNow()
                 return@collectLatest
             }
+            if (lastPostedPhase != state.phase) screenRun.update()
             val now = SystemClock.elapsedRealtime()
             val wait = MIN_UPDATE_INTERVAL_MS - (now - lastUpdateAt)
             if (wait > 0 && state.phase == lastPostedPhase) delay(wait)
@@ -211,6 +239,7 @@ class RunForegroundService : Service() {
         FOCUS_NOTIFICATION_ID_BASE + (focusNotificationSeq++ % FOCUS_NOTIFICATION_ID_SLOTS)
 
     private fun stopNow() {
+        screenRun.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         releaseIslandGate()
         stopSelf()
@@ -316,6 +345,14 @@ class RunForegroundService : Service() {
         /** 与 [NOTIFICATION_ID] 隔开一段，循环取用；一轮里堆几十条通知本身就是 PI 配错了 */
         private const val FOCUS_NOTIFICATION_ID_BASE = 1100
         private const val FOCUS_NOTIFICATION_ID_SLOTS = 20
+
+        private const val LOCK_FOR_RUN = "com.aliothmoon.maafw.LOCK_FOR_RUN"
+        private const val EXECUTION = "execution"
+
+        fun lockForRun(context: Context, executionId: String): Boolean = runCatching {
+            context.startService(Intent(context, RunForegroundService::class.java)
+                .setAction(LOCK_FOR_RUN).putExtra(EXECUTION, executionId)) != null
+        }.getOrDefault(false)
 
         fun start(context: Context) {
             if (SpecialUseFgsGate.isDenied(context)) {

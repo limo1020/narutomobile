@@ -11,6 +11,7 @@ import com.aliothmoon.maafw.bridge.TextInputDispatcher
 import com.aliothmoon.maafw.constant.AppFiles
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
 import com.aliothmoon.maafw.constant.PreviewFrameRates
+import com.aliothmoon.maafw.remote.internal.AdaptivePreview
 import com.aliothmoon.maafw.constant.DisplayMode
 import com.aliothmoon.maafw.maa.MaaFrameworkLoader
 import com.aliothmoon.maafw.remote.internal.ActivityUtils
@@ -210,6 +211,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun setVirtualDisplayMode(mode: Int): Boolean = when (mode) {
         DisplayMode.PRIMARY -> {
+            PowerController.setLockedPanelOff(false)
             GameFpsMonitor.stop()
             VirtualDisplayManager.stop()
             virtualDisplayMode.set(mode)
@@ -281,6 +283,16 @@ class RemoteServiceImpl : RemoteService.Stub() {
         ActivityUtils.forceFullscreenOnVirtualDisplay = enabled
     }
 
+    override fun taskFrameSequence(): Long =
+        if (virtualDisplayMode.get() == DisplayMode.BACKGROUND && VirtualDisplayManager.hasActiveTaskDisplay())
+            NativeBridgeLib.getFrameCount() else -1L
+
+    override fun lockForBackgroundRun(): Boolean =
+        virtualDisplayMode.get() == DisplayMode.BACKGROUND && PowerController.lockForBackgroundRun()
+
+    override fun setLockedPanelOff(off: Boolean): Boolean =
+        (!off || virtualDisplayMode.get() == DisplayMode.BACKGROUND) && PowerController.setLockedPanelOff(off)
+
     override fun setDisplayPower(on: Boolean) {
         PowerController.setDisplayPower(on)
     }
@@ -309,6 +321,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
         Ln.i("$TAG: setMonitorSurface(${surface != null})")
         VirtualDisplayManager.setMonitorSurface(surface)
         NativeBridgeLib.setPreviewSurface(surface)
+        AdaptivePreview.surface(surface != null)
     }
 
     override fun setTouchCallback(callback: ITouchEventCallback?) {
@@ -323,12 +336,13 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun touchDown(x: Int, y: Int, contact: Int) =
         withVirtualDisplay {
+            AdaptivePreview.interaction()
             VirtualDisplayManager.setManualInputEnabled(true)
             InputControlUtils.down(x, y, contact, it)
         }
 
     override fun touchMove(x: Int, y: Int, contact: Int) =
-        withVirtualDisplay { InputControlUtils.move(x, y, contact, it) }
+        withVirtualDisplay { AdaptivePreview.interaction(); InputControlUtils.move(x, y, contact, it) }
 
     override fun touchUp(x: Int, y: Int, contact: Int) =
         withVirtualDisplay { InputControlUtils.up(x, y, contact, it) }
@@ -390,6 +404,40 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun getGameFps(): Float = GameFpsMonitor.currentFps()
 
     override fun maaVersion(): String? = MaaFrameworkLoader.library?.MaaVersion()
+
+    // A single, owner-confirmed operation. The caller never supplies a package, uid or permission.
+    override fun setDirectRecoveryPermission(enabled: Boolean): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 31 || android.os.Process.myUid() != 2000) return false
+        val caller = android.os.Binder.getCallingUid()
+        return try {
+            val context = com.aliothmoon.maafw.third.FakeContext.get()
+            val appId = BuildConfig.APPLICATION_ID
+            if (context.packageManager.getPackageUid(appId, 0) != caller) return false
+            val permission = android.Manifest.permission.WRITE_SECURE_SETTINGS
+            if (enabled) {
+                com.aliothmoon.maafw.remote.internal.RemoteUtils.packageManager
+                    .grantRuntimePermission(appId, permission, 0)
+                true
+            } else {
+                // The legacy IPackageManager revoke method is absent on recent Android.
+                // Fixed arguments only. The app also checks the resulting permission.
+                val revoke = ProcessBuilder(
+                    "/system/bin/cmd", "package", "revoke", "--user", "0", appId, permission,
+                ).redirectErrorStream(true).start()
+                try {
+                    revoke.waitFor(3, java.util.concurrent.TimeUnit.SECONDS) && revoke.exitValue() == 0
+                } finally {
+                    if (revoke.isAlive) revoke.destroyForcibly()
+                    revoke.inputStream.close()
+                    revoke.outputStream.close()
+                }
+            }
+        } catch (_: Exception) {
+            false
+        } catch (_: LinkageError) {
+            false
+        }
+    }
 
     /**
      * 逐项独立执行：一项失败不影响其余，返回实际授到的位

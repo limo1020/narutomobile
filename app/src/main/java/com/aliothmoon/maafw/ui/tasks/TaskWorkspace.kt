@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.ui.tasks
 
+import com.aliothmoon.maafw.runner.RunnerPhase
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,8 @@ internal fun TaskWorkspace(
     backEnabled: Boolean,
     modifier: Modifier = Modifier,
     preview: (@Composable () -> Unit)? = null,
+    requestLogs: Boolean? = null,
+    onPanelShown: () -> Unit = {},
 ) {
     val locked = state.configurationLocked
     val active = state.activeConfiguration
@@ -49,6 +52,13 @@ internal fun TaskWorkspace(
     var showConfigSheet by rememberSaveable { mutableStateOf(false) }
     var showRunLog by rememberSaveable { mutableStateOf(false) }
     var problemRequest by rememberSaveable { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(requestLogs) {
+        if (requestLogs != null) {
+            showRunLog = requestLogs
+            if (requestLogs) problemRequest = 0
+            onPanelShown()
+        }
+    }
     val logOpen = showLogToggle && showRunLog
 
     Column(
@@ -76,6 +86,10 @@ internal fun TaskWorkspace(
         TaskWorkspaceBody(
             logOpen = logOpen,
             running = state.runner.phase.isBusy,
+            currentId = state.runner.resumePoint?.takeIf {
+                state.runner.phase == RunnerPhase.Running && state.runner.presentation?.activeIndex != null &&
+                    it.configurationId == active?.id
+            }?.taskInstanceId,
             canStart = state.canStart,
             active = active,
             locked = locked,
@@ -145,6 +159,7 @@ internal fun TaskWorkspace(
 private fun TaskWorkspaceBody(
     logOpen: Boolean,
     running: Boolean,
+    currentId: String?,
     canStart: Boolean,
     active: ResolvedRunConfiguration?,
     locked: Boolean,
@@ -177,6 +192,7 @@ private fun TaskWorkspaceBody(
 
         else -> TaskList(
             active = active,
+            currentId = currentId,
             locked = locked,
             canStart = canStart,
             onIntent = onIntent,

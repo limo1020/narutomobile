@@ -3,6 +3,7 @@ package com.aliothmoon.maafw.session
 import com.aliothmoon.maafw.automation.KeepAwakeUiState
 import com.aliothmoon.maafw.automation.KeepAwakeManager
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 
 import com.aliothmoon.maafw.MaaDispatchers
@@ -32,6 +33,7 @@ import com.aliothmoon.maafw.privileged.PrivilegedServiceState
 import com.aliothmoon.maafw.settings.FakeAppSettingsGateway
 import com.aliothmoon.maafw.project.FakeProjectRepository
 import com.aliothmoon.maafw.project.PiInstallCoordinator
+import com.aliothmoon.maafw.project.PiInstallState
 import com.aliothmoon.maafw.project.PiInstaller
 import com.aliothmoon.maafw.project.PiPackage
 import com.aliothmoon.maafw.project.ProjectState
@@ -73,6 +75,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import io.mockk.Runs
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkObject
@@ -205,6 +208,7 @@ class SessionViewModelTest {
         welcomeResolver: WelcomeResolver = WelcomeResolver { null },
         hazards: DisplayHazards = DisplayHazards(),
         keepAwake: KeepAwakeManager? = null,
+        installer: PiInstallCoordinator = emptyPiInstall(),
     ): Triple<SessionViewModel, InMemoryUserConfigurationStore, StubRunnerPort> {
         val focusDispatcher = focusDispatcherFor(runner)
         val vm = SessionViewModel(
@@ -226,7 +230,7 @@ class SessionViewModelTest {
                 DiscardingRunJournal,
                 backgroundScope,
             ),
-            piInstall = emptyPiInstall(),
+            piInstall = installer,
             welcomeResolver = welcomeResolver,
             keepAwake = keepAwake,
         )
@@ -981,6 +985,29 @@ class SessionViewModelTest {
         vm.onIntent(SessionIntent.SetLanguage("en"))
         advanceUntilIdle()
         verify { AppLocales.apply("en") }
+    }
+
+    @Test
+    fun `locale reload does not read an incomplete first install`() = runTest(mainDispatcher) {
+        val project = FakeProjectRepository()
+        val state = MutableStateFlow<PiInstallState>(PiInstallState.Unpacking(4, 10))
+        val installed = CompletableDeferred<Boolean>()
+        val installer = mockk<PiInstallCoordinator>()
+        every { installer.state } returns state
+        coEvery { installer.ensureInstalled() } coAnswers { installed.await() }
+        val (vm, _, _) = createVm(project = project, installer = installer)
+        advanceUntilIdle()
+        vm.onIntent(SessionIntent.ReloadProject)
+        advanceUntilIdle()
+        assertEquals(0, project.reloadCount)
+        state.value = PiInstallState.Ready
+        installed.complete(true)
+        advanceUntilIdle()
+        assertEquals(1, project.reloadCount)
+        project.emit(ProjectState.Ready(definition, emptyList()))
+        vm.onIntent(SessionIntent.ReloadProject)
+        advanceUntilIdle()
+        assertEquals(2, project.reloadCount)
     }
 
     @Test

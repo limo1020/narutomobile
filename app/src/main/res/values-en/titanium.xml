@@ -1,0 +1,27 @@
+<resources>
+    <string name="metal_run_log">Run log</string>
+    <string name="metal_next">Next</string>
+    <string name="metal_active">Running</string>
+    <string name="metal_queue">Queue</string>
+    <string name="metal_ready">Ready</string>
+    <string name="metal_closed">Stopped</string>
+    <string name="metal_completed">Complete</string>
+    <string name="metal_ended">Finished</string>
+    <string name="metal_failed">%1$d failed</string>
+    <string name="metal_processed">Processed</string>
+    <string name="metal_done">Done</string>
+    <string name="metal_elapsed">Elapsed</string>
+    <string name="metal_idle">Preparing</string>
+    <string name="metal_more">More</string>
+    <string name="metal_back">Back to setup</string>
+    <string name="metal_failed_item">Failed</string>
+    <string name="metal_success">Done</string>
+    <string name="metal_queued">Pending</string>
+    <string name="metal_between">Switching</string>
+    <string name="metal_actions">Run options</string>
+    <string name="metal_select">Choose tasks</string>
+    <string name="metal_waiting">Waiting for the first log entry</string>
+    <string name="metal_status">%1$d tasks, %2$d processed, %3$d failed</string>
+    <string name="metal_loading">Reading the configuration and tasks</string>
+    <string name="metal_activity">Last run</string>
+</resources>

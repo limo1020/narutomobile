@@ -7,13 +7,12 @@ import androidx.activity.compose.BackHandler
 import android.graphics.Rect
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.verticalScroll
-import com.aliothmoon.maafw.theme.NightInk
-import com.aliothmoon.maafw.theme.Sunlight
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
@@ -85,6 +84,8 @@ fun TasksScreen(
     onExportLogs: () -> Unit,
     onIntent: (SessionIntent) -> Unit,
     modifier: Modifier = Modifier,
+    requestLogs: Boolean? = null,
+    onPanelShown: () -> Unit = {},
 ) {
     Box(modifier = modifier) {
         when (state.projectState) {
@@ -118,6 +119,7 @@ fun TasksScreen(
                 backEnabled = backEnabled,
                 pipOnHome = pipOnHome,
                 runLog = runLog,
+                requestLogs = requestLogs, onPanelShown = onPanelShown,
                 onEnterFullscreen = onEnterFullscreen,
                 onExportLogs = onExportLogs,
                 onIntent = onIntent,
@@ -139,6 +141,8 @@ internal fun TasksContent(
     onExportLogs: () -> Unit,
     onIntent: (SessionIntent) -> Unit,
     modifier: Modifier = Modifier,
+    requestLogs: Boolean? = null,
+    onPanelShown: () -> Unit = {},
 ) {
     var showQuickOptions by rememberSaveable { mutableStateOf(false) }
     // 设置搜索点中的是快捷面板里的项：面板是本页的局部状态，只能由本页自己打开
@@ -208,15 +212,17 @@ internal fun TasksContent(
                     .padding(horizontal = MaaTheme.style.pagePadding),
             ) {
                 val previewStrip: @Composable () -> Unit = {
+                    val showFrame = previewContent != null || previewResolution != null || state.runner.phase.isBusy
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                            .background(NightInk)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(MaaDesignTokens.Separator.thickness, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                             .clickable(enabled = previewContent != null, onClick = onEnterFullscreen)
                             .padding(start = 6.dp, top = 6.dp, end = 14.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CompositionLocalProvider(LocalPreviewCompact provides true) {
+                        if (showFrame) CompositionLocalProvider(LocalPreviewCompact provides true) {
                             LivePreview(
                                 resolution = state.previewResolution,
                                 surfaceReady = previewSurfaceReady,
@@ -224,21 +230,25 @@ internal fun TasksContent(
                                 watchdogState = state.watchdogState,
                                 content = previewContent.takeUnless { pipActive },
                                 onEnterFullscreen = onEnterFullscreen,
-                                modifier = Modifier.width(120.dp).height(68.dp),
+                                modifier = Modifier.width(88.dp).height(50.dp),
                                 onBoundsChanged = { if (!pipActive) previewBounds.value = it },
                             )
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.preview_game), style = MaterialTheme.typography.titleSmall, color = Color.White)
+                        if (!showFrame) {
+                            WatchdogStatusBadge(state.watchdogState, compact = true, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            Text(stringResource(R.string.preview_fps_target, state.effectiveFrameRate),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.preview_game), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                             WatchdogStatusBadge(state.watchdogState, compact = true)
                             Text(
                                 stringResource(R.string.preview_fps_target, state.effectiveFrameRate),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFBFCCE6),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(Icons.Outlined.OpenInFull, stringResource(R.string.preview_open_fullscreen),
-                            tint = Sunlight, modifier = Modifier.size(20.dp))
+                        if (showFrame) Icon(Icons.Outlined.OpenInFull, stringResource(R.string.preview_open_fullscreen),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
                 val controls: @Composable () -> Unit = {
@@ -274,6 +284,7 @@ internal fun TasksContent(
                             onExportLogs = onExportLogs,
                             onIntent = onIntent,
                             showLogToggle = true,
+                            requestLogs = requestLogs, onPanelShown = onPanelShown,
                             backEnabled = backEnabled,
                             modifier = Modifier.weight(1f),
                             preview = if (landscape) null else previewStrip,

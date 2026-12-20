@@ -29,6 +29,7 @@ android {
     buildFeatures {
         buildConfig = true
         aidl = true
+        prefab = true
     }
 
     androidResources {
@@ -54,6 +55,7 @@ dependencies {
     // MIUI 上系统权限页的跳转差异大，自己拼 Intent 覆盖不全
     implementation(libs.xx.permissions)
 
+    implementation("io.github.vvb2060.ndk:boringssl:20250114")
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     implementation(libs.libsu)

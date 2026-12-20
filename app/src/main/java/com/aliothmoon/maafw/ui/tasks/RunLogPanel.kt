@@ -281,14 +281,14 @@ private fun ScrollToBottomButton(visible: Boolean, onClick: () -> Unit, modifier
 private fun RunLogFilters(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     val refined = MaaTheme.themeStyle == ThemeStyle.REFINED
     BoxWithConstraints(
-        modifier.height(40.dp).clip(RoundedCornerShape(8.dp))
+        modifier.height(40.dp).clip(RoundedCornerShape(MaaTheme.style.radii.button))
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (refined) 0f else 0.045f)),
     ) {
         val cellWidth = maxWidth / labels.size
         Box(
             Modifier.align(Alignment.BottomStart).offset(x = cellWidth * selected).width(cellWidth)
                 .then(if (refined) Modifier.height(2.dp).padding(horizontal = 8.dp) else Modifier.fillMaxHeight().padding(3.dp))
-                .clip(RoundedCornerShape(7.dp))
+                .clip(RoundedCornerShape(MaaTheme.style.radii.segment))
                 .background(if (refined) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer),
         )
         Row(Modifier.fillMaxSize()) {
@@ -296,7 +296,7 @@ private fun RunLogFilters(labels: List<String>, selected: Int, onSelect: (Int) -
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .semantics { this.selected = index == selected; role = Role.Tab }
-                        .maaClickable(shape = RoundedCornerShape(10.dp), onClick = { onSelect(index) })
+                        .maaClickable(shape = RoundedCornerShape(MaaTheme.style.radii.button), onClick = { onSelect(index) })
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {

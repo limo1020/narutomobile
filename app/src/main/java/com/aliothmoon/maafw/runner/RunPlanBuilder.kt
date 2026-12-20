@@ -48,6 +48,7 @@ object RunPlanBuilder {
         clientVersion: String? = null,
         clientLanguage: String? = null,
         startFromTaskInstanceId: String? = null,
+        onlyInstances: Set<String>? = null,
     ): RunPlanResult {
         val diagnostics = mutableListOf<Diagnostic>()
 
@@ -62,6 +63,9 @@ object RunPlanBuilder {
         val runConfiguration = config.configuration(configurationId ?: config.activeConfigurationId)
             ?: return RunPlanResult.NoExecutableTasks
         if (runConfiguration.tasks.isEmpty()) return RunPlanResult.NoExecutableTasks
+        if (onlyInstances != null && (onlyInstances.isEmpty() || startFromTaskInstanceId != null)) {
+            return RunPlanResult.StartTaskUnavailable
+        }
         val firstTaskIndex = if (startFromTaskInstanceId == null) 0 else
             runConfiguration.tasks.indexOfFirst { it.instanceId == startFromTaskInstanceId }
         if (firstTaskIndex < 0) return RunPlanResult.StartTaskUnavailable
@@ -110,7 +114,7 @@ object RunPlanBuilder {
         val runtimeTasks = mutableListOf<RuntimeTask>()
         val skippedTasks = mutableListOf<SkippedTask>()
         for (configured in runConfiguration.tasks.drop(firstTaskIndex)) {
-            if (!configured.enabled) continue
+            if (!configured.enabled || (onlyInstances != null && configured.instanceId !in onlyInstances)) continue
             // 已不在项目里的任务也只跳过不报错：勾选框已锁，拦下整轮用户只能去删
             val task = definition.task(configured.taskName)
             if (task == null) {
@@ -157,6 +161,12 @@ object RunPlanBuilder {
             return RunPlanResult.StartTaskUnavailable
         }
 
+        if (onlyInstances != null && (runtimeTasks.size != onlyInstances.size ||
+                runtimeTasks.map { it.instanceId }.toSet() != onlyInstances ||
+                runtimeTasks.any { it.entry == "start_up" || it.entry == "switch_account" })) {
+            return RunPlanResult.StartTaskUnavailable
+        }
+
         // 有可执行任务才让整轮级诊断参与判定：任务全禁用的配置该报 NoExecutableTasks，
         // 不该因为一个跑不到的 global / resource option 缺 default_case 变成 Invalid
         if (runtimeTasks.isNotEmpty()) {
@@ -171,7 +181,8 @@ object RunPlanBuilder {
         if (runtimeTasks.isEmpty()) return RunPlanResult.NoExecutableTasks
 
         var startPreparation: RuntimeTask? = null
-        if (startFromTaskInstanceId != null) {
+        val partial = startFromTaskInstanceId != null || onlyInstances != null
+        if (partial) {
             val compatibleStartup = definition.tasks.filter {
                 it.entry == "start_up" && ConfigurationResolver.checkApplicability(
                     definition, it, controller, resource.name,
@@ -222,7 +233,7 @@ object RunPlanBuilder {
                     )
                 },
                 skippedTasks = skippedTasks,
-                prepareGameBeforeStart = startFromTaskInstanceId != null,
+                prepareGameBeforeStart = partial,
                 startPreparation = startPreparation,
             ),
         )

@@ -23,13 +23,21 @@ import org.commonmark.parser.Parser
  * 一行一块、不留空行；图片只留 alt，链接只留文字
  */
 fun focusPlainText(content: String): String {
+    // The same line feeds live status, the journal and notifications. Share only the
+    // last short conversion. Oversize bodies (including images) are never retained.
+    lastPlain?.let { if (it.source == content) return it.text }
     val visitor = PlainTextVisitor()
     PARSER.parse(content).accept(visitor)
-    return visitor.out.lineSequence()
+    val text = visitor.out.lineSequence()
         .map(String::trim)
         .filter(String::isNotEmpty)
         .joinToString("\n")
+    if (content.length <= 512) lastPlain = PlainLine(content, text)
+    return text
 }
+
+private class PlainLine(val source: String, val text: String)
+@Volatile private var lastPlain: PlainLine? = null
 
 private val PARSER: Parser = Parser.builder()
     .extensions(listOf(StrikethroughExtension.create()))

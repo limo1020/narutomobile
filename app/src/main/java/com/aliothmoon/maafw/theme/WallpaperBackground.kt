@@ -157,7 +157,7 @@ private fun WallpaperLayer(
 
 /** 系统关了动画（开发者选项把动画时长缩放调成 0）时不做视差 */
 @Composable
-private fun rememberReduceMotion(): Boolean {
+internal fun rememberReduceMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) {
         runCatching {

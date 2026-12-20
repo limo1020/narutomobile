@@ -1,5 +1,6 @@
 // Standalone C++17 test. Run with assertions enabled, optimized, outside the APK.
 #include "../../main/native/latest_frame.h"
+#include "../../main/native/preview_cadence.h"
 #include "../../main/native/rgba_to_bgr.h"
 #include <cassert>
 #include <chrono>
@@ -162,6 +163,16 @@ static void exhaustive() {
 }
 
 int main() {
+    using namespace man_preview;
+    for (int fps : {30, 60, 90, 120}) {
+        assert(cadence(interval(fps), true) == interval(12));
+        assert(cadence(interval(fps), false) == interval(fps));
+    }
+    assert(cadence(interval(20), true) == interval(8));
+    assert(cadence(interval(20), false) == interval(15));
+    assert(cadence(interval(8), true) == interval(4));
+    assert(cadence(interval(8), false) == interval(8));
+    std::puts("PASS: 12 preview cadence checks");
     exhaustive();
     properties();
     constexpr int w = 1280, h = 720, iterations = 1200;

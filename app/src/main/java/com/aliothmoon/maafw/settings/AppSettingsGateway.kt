@@ -37,7 +37,12 @@ interface AppSettingsGateway {
     suspend fun setResolutionPreset(preset: ResolutionPreset)
 
     val lowPowerMode: StateFlow<Boolean>
+    val screenOffRun: StateFlow<Boolean>
     suspend fun setLowPowerMode(enabled: Boolean)
+
+    val adaptivePower: StateFlow<Boolean>
+    suspend fun setAdaptivePower(enabled: Boolean)
+    suspend fun setScreenOffRun(enabled: Boolean)
 
     val previewFrameRate: StateFlow<Int>
     suspend fun setPreviewFrameRate(framesPerSecond: Int)

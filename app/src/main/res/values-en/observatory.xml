@@ -1,0 +1,4 @@
+<resources>
+    <string name="observatory_next">Next run</string>
+    <string name="observatory_rules">Schedules</string>
+</resources>

@@ -41,7 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.aliothmoon.maafw.theme.MaaDesignTokens.Media
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,11 +146,11 @@ internal fun rememberMovablePreview(
                             } else {
                                 stringResource(R.string.preview_fps_target, currentTargetFrameRate)
                             },
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Media.onBackdrop.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier
                                 .padding(6.dp)
-                                .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                .background(Media.backdrop.copy(alpha = 0.35f), RoundedCornerShape(MaaTheme.style.radii.button))
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                         )
                     }
@@ -230,22 +230,18 @@ internal fun WatchdogStatusBadge(
     }
     Row(
         modifier = if (compact) modifier else modifier
-            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(MaaDesignTokens.CornerRadius.button))
+            .background(Media.backdrop.copy(alpha = 0.5f), RoundedCornerShape(MaaTheme.style.radii.button))
             .padding(horizontal = MaaDesignTokens.Spacing.sm, vertical = MaaDesignTokens.Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(MaaDesignTokens.IconSize.dotMd).clip(CircleShape).background(
-            if (!compact) dotColor else when (state) {
-                WatchdogState.WATCHING -> com.aliothmoon.maafw.theme.Sunlight
-                WatchdogState.IDLE -> Color(0xFF9EABC4)
-                else -> Color(0xFFFFAC9B)
-            },
+            dotColor,
         ))
         Spacer(Modifier.width(MaaDesignTokens.Spacing.xs))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = if (compact) MaterialTheme.colorScheme.onSurfaceVariant else Media.onBackdrop,
         )
     }
 }
@@ -289,7 +285,7 @@ internal fun FullscreenPreview(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Media.backdrop),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -309,7 +305,7 @@ internal fun FullscreenPreview(
             Icon(
                 imageVector = Icons.Outlined.Close,
                 contentDescription = stringResource(R.string.tasks_preview_exit_fullscreen),
-                tint = Color.White,
+                tint = Media.onBackdrop,
                 modifier = Modifier.size(MaaDesignTokens.IconSize.md),
             )
         }

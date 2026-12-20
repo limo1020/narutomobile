@@ -38,6 +38,7 @@ data class RunPlanPayload(
     val taskTimeoutMinutes: Int = TaskExecutionLimits.DEFAULT_MINUTES,
     val prepareGameBeforeStart: Boolean = false,
     val startPreparation: RuntimeTaskPayload? = null,
+    val adaptivePreview: Boolean = false,
 )
 
 @Serializable

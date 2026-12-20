@@ -25,6 +25,8 @@ data class RunPlan(
     val prepareGameBeforeStart: Boolean = false,
     /** Compiled startup task, preserving saved account/server/startup options. Not a user task. */
     val startPreparation: RuntimeTask? = null,
+    /** Presentation-only samples, never serialized to the automation service. */
+    val typicalMs: List<Long?> = emptyList(),
 )
 
 data class SkippedTask(val label: String, val reason: UiText)

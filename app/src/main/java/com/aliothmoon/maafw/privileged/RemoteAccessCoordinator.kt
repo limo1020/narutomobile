@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.privileged
 
 import com.aliothmoon.maafw.domain.RemoteBackend
+import com.aliothmoon.maafw.privileged.direct.DirectAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,7 +12,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 汇总两个后端的可用性与授权状态
+ * 汇总各后端的可用性与授权状态
  * 后端选择由外部提供：本层不决定它存在哪，也不感知持久化
  */
 object RemoteAccessCoordinator : RemoteAccessPort {
@@ -67,6 +68,7 @@ object RemoteAccessCoordinator : RemoteAccessPort {
         if (!current.isAvailable(backend)) {
             return false
         }
+        if (backend == RemoteBackend.DIRECT) return false
         val granted = backends.getValue(backend).requestPermission()
         val refreshed = refresh()
         return granted && refreshed.isGranted(backend)
@@ -86,6 +88,8 @@ object RemoteAccessCoordinator : RemoteAccessPort {
             shizukuGranted = shizukuGranted,
             rootAvailable = rootAvailable,
             rootGranted = rootGranted,
+            directAvailable = DirectAccess.supported,
+            directGranted = DirectAccess.ready,
             configuredBackend = configuredBackend()
         )
     }

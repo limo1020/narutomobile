@@ -59,7 +59,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 Timber.e(it, "App settings file corrupted; resetting to defaults")
                 emptyPreferences()
             },
-            produceMigrations = { listOf(WakeUnlockTypeMigration, RefinedThemeMigration) },
+            produceMigrations = { listOf(StartupBackendMigration(), WakeUnlockTypeMigration, RefinedThemeMigration) },
         )
 
         /**
@@ -78,6 +78,8 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                     closeAppAfterTask to AppSettings::closeAppAfterTask,
                     touchPreviewEnabled to AppSettings::touchPreviewEnabled,
                     lowPowerMode to AppSettings::lowPowerMode,
+                    adaptivePower to AppSettings::adaptivePower,
+                    screenOffRun to AppSettings::screenOffRun,
                     previewFrameRate to AppSettings::previewFrameRate,
                     logBackgroundOpacity to AppSettings::logBackgroundOpacity,
                     debugMode to AppSettings::debugMode,
@@ -156,7 +158,11 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     override val resolutionPreset: StateFlow<ResolutionPreset> = _resolutionPreset.asStateFlow()
 
     private val _lowPowerMode = MutableStateFlow(defaults.lowPowerMode.toBoolean())
+    private val _screenOffRun = MutableStateFlow(defaults.screenOffRun.toBoolean())
     override val lowPowerMode: StateFlow<Boolean> = _lowPowerMode.asStateFlow()
+    private val _adaptivePower = MutableStateFlow(defaults.adaptivePower.toBoolean())
+    override val adaptivePower = _adaptivePower.asStateFlow()
+    override val screenOffRun: StateFlow<Boolean> = _screenOffRun.asStateFlow()
     val effectiveFrameRate: Int get() = PreviewFrameRates.target(previewFrameRate.value, lowPowerMode.value)
 
     private val _previewFrameRate = MutableStateFlow(PreviewFrameRates.parse(defaults.previewFrameRate))
@@ -237,6 +243,8 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _touchPreviewEnabled.value = s.touchPreviewEnabled.toBoolean()
                 _resolutionPreset.value = ResolutionPresets.resolve(s.resolutionPreset)
                 _lowPowerMode.value = s.lowPowerMode.toBooleanStrictOrNull() ?: true
+                _adaptivePower.value = s.adaptivePower.toBooleanStrictOrNull() ?: true
+                _screenOffRun.value = s.screenOffRun.toBooleanStrictOrNull() ?: true
                 _previewFrameRate.value = PreviewFrameRates.parse(s.previewFrameRate)
                 _logBackgroundOpacity.value = parsePercent(s.logBackgroundOpacity, 94)
                 _debugMode.value = s.debugMode.toBoolean()
@@ -305,8 +313,16 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
         context.dataStore.edit { it[resolutionPreset] = preset.id }
     }
 
+    override suspend fun setAdaptivePower(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[adaptivePower] = enabled.toString() }
+    }
+
     override suspend fun setLowPowerMode(enabled: Boolean): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[lowPowerMode] = enabled.toString() }
+    }
+
+    override suspend fun setScreenOffRun(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[screenOffRun] = enabled.toString() }
     }
 
     override suspend fun setPreviewFrameRate(framesPerSecond: Int): Unit = with(AppSettingsSchema) {

@@ -86,6 +86,7 @@ class RunLauncher(
     private val journal: RunJournal,
     /** 没跑起来与整轮失败的原因要写进 app.log；那份文件给人读，资源 id 得先渲染 */
     private val renderText: (UiText) -> String,
+    internal val insights: RunInsights? = null,
 ) {
 
     /** 只护投递这一段，不护整轮；运行中的第二次 Start 由 RunnerPort 拒 */
@@ -115,8 +116,9 @@ class RunLauncher(
         signals: RunSignals = RunSignals(),
         progress: RunProgress = RunProgress { _, _ -> },
         startFromTaskInstanceId: String? = null,
+        catchUp: CatchUpRequest? = null,
     ): RunLaunchResult =
-        dispatch(trigger, acknowledged, configurationId, requestId, force, steps, signals, progress, startFromTaskInstanceId)
+        dispatch(trigger, acknowledged, configurationId, requestId, force, steps, signals, progress, startFromTaskInstanceId, catchUp)
             .also { logOutcome(trigger, configurationId, it) }
 
     private suspend fun dispatch(
@@ -129,6 +131,7 @@ class RunLauncher(
         signals: RunSignals,
         progress: RunProgress,
         startFromTaskInstanceId: String?,
+        catchUp: CatchUpRequest?,
     ): RunLaunchResult {
         if (!gate.tryLock()) {
             return RunLaunchResult.Blocked(uiTextOf(R.string.msg_launch_in_progress))
@@ -150,6 +153,20 @@ class RunLauncher(
             if (configurationId != null && config.configuration(configurationId) == null) {
                 return RunLaunchResult.ConfigurationMissing
             }
+            val key = insights?.let {
+                withContext(com.aliothmoon.maafw.MaaDispatchers.Default) {
+                    runCatching { HistoryKey.of(project.definition, config, configurationId ?: config.activeConfigurationId) }
+                        .getOrNull()
+                }
+            }
+            val prior = if (key != null) key.matching(insights.load()) else null
+            val day = today()
+            if (catchUp != null && (force || startFromTaskInstanceId != null || trigger is RunTrigger.Schedule ||
+                    configurationId != catchUp.configurationId || config.activeConfigurationId != configurationId ||
+                    key?.allows(prior, catchUp, day) != true)) {
+                return RunLaunchResult.Rejected(uiTextOf(R.string.catch_up_changed))
+            }
+            val snapshot = key?.let { RoundSnapshot(it, prior, catchUp?.selected, day) }
             val built = RunPlanBuilder.build(
                 project.definition,
                 config,
@@ -157,12 +174,13 @@ class RunLauncher(
                 clientVersion = BuildConfig.VERSION_NAME,
                 clientLanguage = AppLocales.currentProjectTag(),
                 startFromTaskInstanceId = startFromTaskInstanceId,
+                onlyInstances = catchUp?.selected,
             )
             val plan = when (built) {
                 RunPlanResult.NoExecutableTasks -> return RunLaunchResult.NoExecutableTasks
                 RunPlanResult.StartTaskUnavailable -> return RunLaunchResult.Rejected(uiTextOf(R.string.runner_resume_unavailable))
                 is RunPlanResult.Invalid -> return RunLaunchResult.Invalid(built.diagnostics)
-                is RunPlanResult.Success -> built.plan
+                is RunPlanResult.Success -> snapshot?.let { built.plan.copy(typicalMs = it.typical(built.plan.tasks)) } ?: built.plan
             }
 
             val ctx = RunContext(trigger, runMode(), plan, acknowledged, signals, progress, journal)
@@ -182,6 +200,11 @@ class RunLauncher(
                 }
             }
             requestId?.let(::remember)
+            // Invalidate the previous suggestion while a new run is in progress. Use the
+            // app scope so a screen being dismissed cannot interrupt the dispatch here.
+            val invalidation = if (prior != null && prior.pending.isNotEmpty()) scope.launch {
+                insights?.save(plan.runConfigurationId, prior.copy(pending = emptyMap()))
+            } else null
 
             engage(Anchor.AfterAccepted, ctx, engaged, steps)?.let { halt ->
                 finalize(engaged, halt.cause)
@@ -193,7 +216,11 @@ class RunLauncher(
             val pending = engaged.toList()
             engaged.clear()
             val label = logLabel(trigger, configurationId)
-            settling.set(scope.launch { awaitSettledThenFinalize(pending, label) })
+            val round = ctx.executionId
+            settling.set(scope.launch {
+                invalidation?.join()
+                awaitSettledThenFinalize(pending, label, snapshot, plan, round)
+            })
             return RunLaunchResult.Started
         } catch (cancellation: CancellationException) {
             finalize(engaged, RunEndReason.NotRun(NotRunCause.Cancelled))
@@ -332,7 +359,9 @@ class RunLauncher(
     /**
      * 等待任务结束直到
      */
-    private suspend fun awaitSettledThenFinalize(pending: List<Release>, label: String) {
+    private suspend fun awaitSettledThenFinalize(
+        pending: List<Release>, label: String, snapshot: RoundSnapshot?, plan: RunPlan, round: String,
+    ) {
         val settled = runnerPort.state.first { !it.phase.isBusy }
         val result = settled.latestResult ?: run {
             Timber.e("runner became idle without a result, synthesizing Failed")
@@ -342,6 +371,9 @@ class RunLauncher(
             Timber.e("run %s failed: %s", label, renderText(result.reason))
         }
         finalize(ArrayDeque(pending), RunEndReason.Ran(result))
+        if (snapshot != null && settled.presentation?.executionId == round) {
+            insights?.save(plan.runConfigurationId, snapshot.finish(plan, round, settled))
+        }
     }
 
     /** 逆序、不可取消、逐项隔离：一项挂了或卡了，后面照撤 */
