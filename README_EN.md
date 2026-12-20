@@ -1,40 +1,33 @@
 <!-- markdownlint-disable MD033 MD041 -->
 <p align="center">
-  <img alt="LOGO" src="docs/imgs/logo.png" width="256"  />
+  <img alt="栗刻 · 夜栗" src="Android/brand/night-chestnut.png" width="112" height="112">
+</p>
+
+<h1 align="center">栗刻</h1>
+
+<p align="center">A daily task assistant for Naruto Mobile</p>
+
+<p align="center">
+  <a href="https://github.com/limo1020/narutomobile/releases/latest"><strong>Download for Android</strong></a> · <a href="Android/README.md">Build instructions</a> · <a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white">
-  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blueviolet">
-  <img alt="license" src="https://img.shields.io/github/license/duorua/narutomobile">
-  <br>
-  <img alt="commit" src="https://img.shields.io/github/commit-activity/w/duorua/narutomobile">
-  <img alt="stars" src="https://img.shields.io/github/stars/duorua/narutomobile?style=social">
-  <img alt="downloads" src="https://img.shields.io/github/downloads/duorua/narutomobile/total?style=social">
-  <a href="https://mirrorchyan.com/zh/projects?rid=MaaAutoNaruto&source=MaaAutoNarutogh-badge" target="_blank"><img alt="mirrorc" src="https://img.shields.io/badge/Mirror%E9%85%B1-%239af3f6?logo=countingworkspro&logoColor=4f46e5"></a>
+  <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a>
 </p>
 
-<p align="center">
-  简体中文 | <a href="README_EN.md">English</a>
-</p>
+栗刻 builds on [MaaAutoNaruto](https://github.com/duorua/narutomobile) and [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp). The Android app supports on-device pairing, retries for missed tasks, adaptive power saving and time estimates.
 
-<div align="center">
+## Get started on Android
 
-# Maa Auto Naruto
+1. Download the ARM64 APK from [this repository’s latest release](https://github.com/limo1020/narutomobile/releases/latest). You can install it over MAN 1.4.27 from this repository.
+2. Open 栗刻 and follow the on-device pairing prompts, or use your existing Shizuku setup.
+3. Select tasks and review their settings before starting. The community likes task defaults to six page swipes and six post switches. Enter `0` or `无限` to remove either limit.
 
-An image-recognition-based automation tool for *Naruto Mobile* (火影忍者手游).
+For a same-server fortress event, add 要塞 under weekly tasks, choose the map quadrant and fortress name, then select 智能行进. The previous movement modes remain available for custom joystick layouts.
 
-</div>
+## Desktop and emulators
 
-## Quick Start
-
-1. Download the latest version from the [Releases page](https://github.com/duorua/narutomobile/releases/latest)
-
-2. In your emulator settings, set the resolution to **Tablet 16:9** and **lock screen rotation** to landscape for the best results
-
-3. Verify emulator ADB bridging, disable the keep-alive-in-background option, adjust the software settings, then launch
-
-4. The CLI version is no longer bundled with this project. You can download it from [MaaAutoNaruto_cli](https://github.com/duorua/MaaAutoNaruto_cli)
+For the [upstream desktop app](https://github.com/duorua/narutomobile/releases/latest), use a 16:9 tablet resolution and lock the emulator in landscape. Check ADB bridging and disable background keep-alive before starting. The [upstream CLI](https://github.com/duorua/MaaAutoNaruto_cli) is distributed separately.
 
 ## FAQ
 
@@ -157,7 +150,7 @@ The frontend of this project uses **[MFAAvalonia](https://github.com/MaaXYZ/MFAA
 
 During development, this project referenced and adapted code and documentation from **[M9A](https://github.com/MAA1999/M9A)**.
 
-Update downloads are accelerated via **[Mirror酱 (MirrorChyan)](https://mirrorchyan.com/zh/projects?rid=MaaAutoNaruto)** CDN service.
+The upstream project also offers [MirrorChyan](https://mirrorchyan.com/zh/projects?rid=MaaAutoNaruto) downloads. Get the 栗刻 Android app from [GitHub Releases](https://github.com/limo1020/narutomobile/releases/latest).
 
 Thanks to all the contributors of this project:
 

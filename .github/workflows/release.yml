@@ -13,7 +13,30 @@ permissions:
   contents: read
 
 jobs:
+  check-release:
+    name: Check for a manually published release
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Publishing a signed APK through GitHub Releases also creates a tag.
+          # Leave that release and its notes intact. A standalone tag still builds normally.
+          status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")
+          case "$status" in
+            200) echo "build=false" >> "$GITHUB_OUTPUT" ;;
+            404) echo "build=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Release lookup failed (HTTP $status)" >&2; exit 1 ;;
+          esac
+
   desktop:
+    needs: check-release
+    if: needs.check-release.outputs.build == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/install.yml
@@ -22,6 +45,7 @@ jobs:
 
   cli:
     name: Trigger CLI release
+    if: github.repository == 'duorua/narutomobile'
     needs: [desktop]
     runs-on: ubuntu-latest
     permissions:
@@ -49,6 +73,8 @@ jobs:
 
   android:
     name: public-release
+    needs: check-release
+    if: needs.check-release.outputs.build == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/android-release-build.yml
@@ -59,6 +85,8 @@ jobs:
 
   changelog:
     name: Generate changelog
+    needs: check-release
+    if: needs.check-release.outputs.build == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -176,6 +204,7 @@ jobs:
             MaaAutoNaruto-android-*.apk
 
       - name: Trigger MirrorChyan workflows
+        if: github.repository == 'duorua/narutomobile'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

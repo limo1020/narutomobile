@@ -11,6 +11,7 @@ on:
 
 jobs:
   mirrorchyan_mfa:
+    if: github.repository == 'duorua/narutomobile'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -34,6 +35,7 @@ jobs:
           arch: ${{ matrix.arch }}
 
   mirrorchyan_MaaFwApp:
+    if: github.repository == 'duorua/narutomobile'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -58,6 +60,7 @@ jobs:
           arch: ${{ matrix.arch }}
 
   mirrorchyan_res:
+    if: github.repository == 'duorua/narutomobile'
     runs-on: ubuntu-latest
     steps:
       - id: uploading

@@ -11,6 +11,7 @@ on:
 
 jobs:
   mirrorchyan_mfa:
+    if: github.repository == 'duorua/narutomobile'
     runs-on: ubuntu-latest
 
     steps:
@@ -26,6 +27,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
   mirrorchyan_MaaFwApp:
+    if: github.repository == 'duorua/narutomobile'
     runs-on: ubuntu-latest
 
     steps:

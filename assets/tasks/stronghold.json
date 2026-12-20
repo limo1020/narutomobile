@@ -28,7 +28,12 @@
                         "stronghold_find_stronghold": {
                             "post_wait_freezes": {
                                 "time": 240,
-                                "target": [142, 110, 983, 500],
+                                "target": [
+                                    142,
+                                    110,
+                                    983,
+                                    500
+                                ],
                                 "threshold": 0.93,
                                 "timeout": 1400
                             },
@@ -116,8 +121,8 @@
                                 23,
                                 28
                             ],
-                            "duration": 260,
-                            "end_hold": 1150
+                            "end_hold": 1150,
+                            "duration": 260
                         }
                     }
                 },

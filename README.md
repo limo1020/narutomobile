@@ -1,38 +1,33 @@
 <!-- markdownlint-disable MD033 MD041 -->
 <p align="center">
-  <img alt="LOGO" src="docs/imgs/logo.png" width="256"  />
+  <img alt="栗刻 · 夜栗" src="Android/brand/night-chestnut.png" width="112" height="112">
+</p>
+
+<h1 align="center">栗刻</h1>
+
+<p align="center">火影忍者手游日常助手</p>
+
+<p align="center">
+  <a href="https://github.com/limo1020/narutomobile/releases/latest"><strong>下载 Android 版</strong></a> · <a href="Android/README.md">构建说明</a> · <a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white">
-  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-blueviolet">
-  <img alt="license" src="https://img.shields.io/github/license/duorua/narutomobile">
-  <br>
-  <img alt="commit" src="https://img.shields.io/github/commit-activity/w/duorua/narutomobile">
-  <img alt="stars" src="https://img.shields.io/github/stars/duorua/narutomobile?style=social">
-  <img alt="downloads" src="https://img.shields.io/github/downloads/duorua/narutomobile/total?style=social">
-  <a href="https://mirrorchyan.com/zh/projects?rid=MaaAutoNaruto&source=MaaAutoNarutogh-badge" target="_blank"><img alt="mirrorc" src="https://img.shields.io/badge/Mirror%E9%85%B1-%239af3f6?logo=countingworkspro&logoColor=4f46e5"></a>
+  <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a>
 </p>
 
-<p align="center">
-  <a href="README.md">简体中文</a> | <a href="README_EN.md">English</a>
-</p>
+栗刻基于 [MaaAutoNaruto](https://github.com/duorua/narutomobile) 和 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) 开发，延续原有日常任务，提供本机直连、智能补跑、自适应省电和剩余时间估算。
 
-<div align="center">
+## Android 快速开始
 
-# Maa Auto Naruto
+1. 在[本仓库的发布页](https://github.com/limo1020/narutomobile/releases/latest)下载 `.apk` 文件。当前安装包适用于 ARM64。已安装本仓库 MAN 1.4.27 的用户可直接覆盖安装。
+2. 打开栗刻，点「连接本机」，按提示完成配对。也可以使用已配置的 Shizuku。
+3. 在「任务」中选择要执行的项目，检查选项后再开始。情报社点赞的翻页和换帖上限默认各为 6 次，填 0 或「无限」可取消对应限制。
 
-基于图像识别技术的`火影忍者手游`自动化工具。
+本服要塞可在「任务 → ＋ → 周常任务 → 要塞」添加。设置方位和要塞名后，选择「智能行进」。如果使用自定义摇杆布局，也可以切换到「稳定位移」或「原版」。
 
-</div>
+## 桌面端与模拟器
 
-## 快速开始
-
-1. 在[release页面](https://github.com/duorua/narutomobile/releases/latest)下载最新版本
-
-2. 在模拟器设置里将调整为**平板16:9分辨率**并**锁定屏幕旋转**为横屏以达到最佳运行效果
-
-3. 检查模拟器桥接,后台保活选项关闭,调整软件配置,然后启动
+[上游桌面版](https://github.com/duorua/narutomobile/releases/latest)使用模拟器时，建议设置为 16:9 平板分辨率并锁定横屏。检查 ADB 桥接，关闭模拟器后台保活后再启动任务。
 
 ## 最近修复
 
@@ -161,7 +156,7 @@
 
 本项目在开发过程中，修改并借鉴了来自 **[M9A](https://github.com/MAA1999/M9A)** 的代码以及文档。
 
-合作接入 **[mirror酱](https://mirrorchyan.com/zh/projects?rid=MaaAutoNaruto)** 提供更新下载的cdn加速服务
+上游 MaaAutoNaruto 可通过 [Mirror 酱](https://mirrorchyan.com/zh/projects?rid=MaaAutoNaruto) 下载。栗刻 Android 版请使用本仓库的 [GitHub Releases](https://github.com/limo1020/narutomobile/releases/latest)。
 
 感谢以下开发者对本项目作出的贡献:
 
