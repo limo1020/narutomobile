@@ -1,7 +1,7 @@
 {
     "interface_version": 2,
     "name": "MaaAutoNaruto",
-    "icon": "resource/logo.ico",
+    "icon": "docs/imgs/logo.png",
     "mirrorchyan_rid": "MaaAutoNaruto-MaaFwApp",
     "mirrorchyan_multiplatform": true,
     "github": "https://github.com/duorua/narutomobile",
