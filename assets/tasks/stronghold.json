@@ -3,19 +3,130 @@
         {
             "name": "要塞",
             "entry": "stronghold",
-            "description": "请不要手动拖动地图,可能导致无法移动到要塞区域;可进对应要塞内开始任务;不能挂跨服",
+            "description": "仅支持本服。选好要塞方位和名称后请让 MAN 拖动地图，也可以手动进入目标要塞再启动。",
             "group": [
                 "weekly"
             ],
             "option": [
                 "要塞玩法未开启时退出",
                 "指定要塞",
+                "要塞定位与行进",
                 "忍界指引寻找要塞",
                 "串行连点器(beta)"
             ]
         }
     ],
     "option": {
+        "要塞定位与行进": {
+            "type": "select",
+            "label": "定位与行进",
+            "description": "智能行进会根据场景变化尝试绕行，长时间未匹配时换向，匹配中会停手等候。稳定位移持续向右推杆。自定义摇杆布局可试原版。",
+            "cases": [
+                {
+                    "name": "智能行进",
+                    "pipeline_override": {
+                        "stronghold_find_stronghold": {
+                            "post_wait_freezes": {
+                                "time": 240,
+                                "target": [142, 110, 983, 500],
+                                "threshold": 0.93,
+                                "timeout": 1400
+                            },
+                            "post_delay": 120
+                        },
+                        "stronghold_to_stronghold": {
+                            "action": "Custom",
+                            "custom_action": "ClickRecognitionCenter"
+                        },
+                        "stronghold": {
+                            "next": [
+                                "stronghold_fighting",
+                                "stronghold_in_match",
+                                "stronghold_in_map",
+                                "stronghold_in_stronghold",
+                                "ninja_guide_returning_player",
+                                "ninja_guide_in_ninja_guide",
+                                "[JumpBack]open_ninja_guide",
+                                "[JumpBack]back_main_screen_before_task"
+                            ]
+                        },
+                        "stronghold_in_stronghold": {
+                            "action": "Custom",
+                            "custom_action": "StrongholdPatrol",
+                            "post_delay": 140,
+                            "next": [
+                                "stronghold_fighting",
+                                "stronghold_in_match",
+                                "stronghold_in_map",
+                                "[JumpBack]stronghold_personal_point_award",
+                                "[JumpBack]stronghold_match_win",
+                                "stronghold_finished",
+                                "stronghold_end",
+                                "[JumpBack]stronghold_substitution",
+                                "stronghold_in_stronghold"
+                            ]
+                        },
+                        "stronghold_in_match": {
+                            "post_delay": 300,
+                            "next": [
+                                "[JumpBack]battle_tips",
+                                "stronghold_fighting",
+                                "stronghold_in_match",
+                                "stronghold_end",
+                                "stronghold_in_map",
+                                "[JumpBack]stronghold_match_win",
+                                "stronghold_finished",
+                                "[JumpBack]stronghold_substitution",
+                                "stronghold_in_stronghold"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "稳定位移",
+                    "pipeline_override": {
+                        "stronghold_find_stronghold": {
+                            "post_wait_freezes": {
+                                "time": 240,
+                                "target": [
+                                    142,
+                                    110,
+                                    983,
+                                    500
+                                ],
+                                "threshold": 0.93,
+                                "timeout": 1400
+                            },
+                            "post_delay": 120
+                        },
+                        "stronghold_to_stronghold": {
+                            "action": "Custom",
+                            "custom_action": "ClickRecognitionCenter"
+                        },
+                        "stronghold_in_stronghold": {
+                            "begin": [
+                                212,
+                                545,
+                                12,
+                                12
+                            ],
+                            "end": [
+                                283,
+                                537,
+                                23,
+                                28
+                            ],
+                            "duration": 260,
+                            "end_hold": 1150
+                        }
+                    }
+                },
+                {
+                    "name": "原版"
+                }
+            ],
+            "default_case": "智能行进"
+        },
         "要塞玩法未开启时退出": {
             "type": "switch",
             "description": "如果关闭会在组织界面一直尝试进入对应功能",

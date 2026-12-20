@@ -17,6 +17,7 @@ include:
 # announcement 的 md 只给桌面端看；识别用的图和模型都在 resource/base 里，别挖
 exclude:
   - resource/announcement/*.md
+  - resource/logo.ico
 
 # 出运行时（内核下到 Android/MaaFwApp/.maafw/，不用 NDK）：
 #   python Android/MaaFwApp/scripts/build_agent_bundle.py --out Android/agent-dist \
@@ -42,5 +43,5 @@ update:
 
 app:
   id: man
-  label: MAN
-  icon: ../docs/imgs/logo.png
+  label: 栗刻
+  # 使用应用内的夜栗自适应图标，支持系统主题色。

@@ -472,6 +472,7 @@ install/debug/maa.log
 # MaaFwApp 打包中间产物
 Android/pi-root/
 Android/agent-dist/
+Android/profile.local-*.yaml
 
 config
 assets/resource/model/ocr

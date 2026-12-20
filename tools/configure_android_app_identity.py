@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 
 PUBLIC_ID = "man"
-PUBLIC_LABEL = "MAN"
+PUBLIC_LABEL = "栗刻"
 INTERNAL_ID = "man.ci"
-INTERNAL_LABEL = "MAN 内测版"
+INTERNAL_LABEL = f"{PUBLIC_LABEL} 内测版"
 AGENT_ABI_PATTERN = re.compile(r"^  abi: \[[^\]\n]*\]")
 
 

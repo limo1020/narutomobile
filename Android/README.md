@@ -1,6 +1,6 @@
 # Android 客户端
 
-Android 外壳基于 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp)。MAN 的外壳修改保存在本仓库的 `man/android` 分支，项目通过子模块固定对应提交。
+栗刻的 Android 客户端基于 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp)。客户端源码保存在本仓库的 `man/android` 分支，项目通过子模块固定对应提交。
 `interface.json` 在 `assets/`，agent 在仓库根，Gradle 只能从一个目录 include，所以先摊成 `Android/pi-root/`。
 
 ## 首次
@@ -41,7 +41,7 @@ python Android/MaaFwApp/scripts/setup_maa_framework.py --tag v5.15.0
 ./Android/MaaFwApp/gradlew.bat -p Android/MaaFwApp :app:assembleRelease
 ```
 
-包名是 `com.aliothmoon.maafw.man`。桌面端的 `child_exec` 不参与，解释器是配方里的 `bin/python3`。
+公开版「栗刻」沿用包名 `com.aliothmoon.maafw.man`，CI 内测版「栗刻 内测版」沿用 `com.aliothmoon.maafw.man.ci`。桌面端的 `child_exec` 不参与，解释器是配方里的 `bin/python3`。
 
 签名读环境变量，缺了就打未签名包：`KEYSTORE_PATH`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。也可写进子模块的 `local.properties`，环境变量优先。
 
@@ -62,4 +62,4 @@ git -C Android/MaaFwApp fetch https://github.com/Aliothmoon/MaaFwApp.git main
 git -C Android/MaaFwApp merge FETCH_HEAD
 ```
 
-推送更新后的 `man/android` 后，再在 MAN 项目中提交更新后的子模块引用。
+推送更新后的 `man/android` 后，再在主项目中提交更新后的子模块引用。
